@@ -152,6 +152,16 @@ function R.Choose(rollID, action)
     return true
 end
 
+-- The X of a card: a roll that is no longer open for me leaves the window. The roll stays in the
+-- state until it ends, so its result still reaches the history.
+function R.Dismiss(rollID)
+    local roll = R.state.rolls[rollID]
+    if not roll or roll.status == "PENDING" then return false end
+    roll.dismissed = true
+    R.Update()
+    return true
+end
+
 -- Greed on green from Comfort: the choice is made without a click, the card only shows it.
 -- The two START_LOOT_ROLL handlers run in either order.
 function R.AutoChoice(rollID, action)

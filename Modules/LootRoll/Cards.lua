@@ -1,11 +1,12 @@
 local _, NS = ...
 local C = {cards = {}, pool = {}, slots = {}, expanded = {}, heights = {}}
 NS.LootRollCards = C
-local T, A, M, tr = NS.Theme, NS.Adapter, NS.LootRollModel, NS.Text
+local T, K, A, M, tr = NS.Theme, NS.Kit, NS.Adapter, NS.LootRollModel, NS.Text
 
 -- The cards of the loot roll window. The state lives in NS.LootRoll; this file only draws it.
 -- A card keeps its place while it exists: arriving decisions change its texts, never its size or
--- the position of its buttons. Gaps between cards close only while no card behind them is still open.
+-- the position of its buttons. Gaps between cards close only while no card behind them is still open,
+-- or at once when a card was closed with its X.
 
 local WIDTH, LARGE_H, COMPACT_H, GAP = 340, 112, 26, 4
 local HEADER_H, TOGGLE_W = 22, 96
@@ -239,6 +240,10 @@ local function createCard()
     end)
     card.toggle:HookScript("OnLeave", hideTip)
 
+    card.close = K.IconButton(card, "close", 18, function()
+        if card.rollID ~= nil then C.Dismiss(card.rollID) end
+    end)
+
     -- Only an open list takes the wheel; otherwise the card would block the camera zoom.
     card:EnableMouseWheel(false)
     card:SetScript("OnMouseWheel", function(self, delta)
@@ -255,10 +260,11 @@ local function applyMode(card, large)
     card.large = large
     card.icon:ClearAllPoints(); card.name:ClearAllPoints(); card.sub:ClearAllPoints()
     card.barBack:ClearAllPoints(); card.barFill:ClearAllPoints(); card.seconds:ClearAllPoints()
-    card.status:ClearAllPoints(); card.toggle:ClearAllPoints()
+    card.status:ClearAllPoints(); card.toggle:ClearAllPoints(); card.close:ClearAllPoints()
     if large then
+        card.close:SetPoint("TOPRIGHT", -4, -4)
         card.icon:SetPoint("TOPLEFT", 8, -8); card.icon:SetSize(40, 40)
-        card.name:SetPoint("TOPLEFT", 56, -9); card.name:SetWidth(WIDTH - 66)
+        card.name:SetPoint("TOPLEFT", 56, -9); card.name:SetWidth(WIDTH - 84)
         card.sub:SetPoint("TOPLEFT", 56, -28); card.sub:SetWidth(WIDTH - 66)
         card.barBack:SetPoint("TOPLEFT", 8, -54); card.barBack:SetSize(BAR_WIDTH, 6)
         card.barFill:SetPoint("TOPLEFT", 8, -54); card.barFill:SetSize(BAR_WIDTH, 6)
@@ -271,14 +277,16 @@ local function applyMode(card, large)
             button:SetSize(104, 22)
         end
     else
+        card.close:SetPoint("TOPRIGHT", -3, -4)
         card.icon:SetPoint("TOPLEFT", 4, -3); card.icon:SetSize(20, 20)
-        card.name:SetPoint("TOPLEFT", 28, -7); card.name:SetWidth(80)
+        card.name:SetPoint("TOPLEFT", 28, -7); card.name:SetWidth(78)
         -- One field: time left while open, the short status afterwards.
-        card.seconds:SetPoint("TOPLEFT", 112, -8); card.seconds:SetWidth(44); card.seconds:SetJustifyH("CENTER")
+        card.seconds:SetPoint("TOPLEFT", 108, -8); card.seconds:SetWidth(44); card.seconds:SetJustifyH("CENTER")
+        -- The buttons end left of the X, so a card that moves up never puts a button under it.
         for index, button in ipairs(card.buttons) do
             button:ClearAllPoints()
-            button:SetPoint("TOPLEFT", 160 + (index - 1) * 60, -2)
-            button:SetSize(58, 22)
+            button:SetPoint("TOPLEFT", 156 + (index - 1) * 53, -2)
+            button:SetSize(51, 22)
         end
     end
     card.sub:SetShown(large)
@@ -329,6 +337,7 @@ local function render(card, roll, large, now)
     card.icon.count:SetText((roll.count or 1) > 1 and tostring(roll.count) or "")
 
     local pending = roll.status == "PENDING"
+    card.close:SetShown(not pending)
     local left = math.max(0, roll.endsAt - now)
     card.seconds:SetText(pending and string.format("%d", math.ceil(left)) or "")
     if large then
@@ -390,7 +399,8 @@ local function releaseAll()
     C.slots, C.expanded, C.heights = {}, {}, {}
 end
 
-local function assignSlots(current)
+-- `close` (an X click) closes every gap at once; otherwise a gap waits for the open cards behind it.
+local function assignSlots(current, close)
     local live = {}
     for _, rollID in ipairs(current.order) do live[rollID] = true end
     for rollID in pairs(C.slots) do
@@ -412,7 +422,7 @@ local function assignSlots(current)
     end
     if not gap then return end
     for rollID, slot in pairs(C.slots) do
-        if slot > gap and current.rolls[rollID].status == "PENDING" then return end
+        if not close and slot > gap and current.rolls[rollID].status == "PENDING" then return end
     end
     local ordered = {}
     for rollID in pairs(C.slots) do ordered[#ordered + 1] = rollID end
@@ -421,8 +431,17 @@ local function assignSlots(current)
     C.heights = {}
 end
 
-function C.Refresh()
-    local current = state()
+-- The rolls that have a card: a roll closed with its X stays in the state until it ends, without a card.
+local function shown(all)
+    local order = {}
+    for _, rollID in ipairs(all.order) do
+        if not all.rolls[rollID].dismissed then order[#order + 1] = rollID end
+    end
+    return {order = order, rolls = all.rolls}
+end
+
+function C.Refresh(close)
+    local current = shown(state())
     if #current.order == 0 then
         releaseAll()
         if C.anchor and not C.moving then C.anchor:Hide() end
@@ -430,9 +449,9 @@ function C.Refresh()
     end
     local anchor = createAnchor()
     anchor:Show()
-    assignSlots(current)
+    assignSlots(current, close)
     for rollID in pairs(C.cards) do
-        if not current.rolls[rollID] then release(rollID) end
+        if not current.rolls[rollID] or current.rolls[rollID].dismissed then release(rollID) end
     end
     local now = NS.LootRollNative.Now()
     local compactAll = db().lootRollCompact == true
@@ -469,6 +488,11 @@ function C.Refresh()
         end
         y = y + height + GAP
     end
+end
+
+function C.Dismiss(rollID)
+    hideTip()
+    if NS.LootRoll.Dismiss(rollID) then C.Refresh(true) end
 end
 
 -- Shows the header without a roll, so the window can be placed while nothing is going on.

@@ -115,10 +115,19 @@ function M.Classify(item, ctx)
         return M.KEEP, "starterNew", starter
     end
 
-    if ctx.specialItems and ctx.specialItems[id] then return M.KEEP, "special" end
+    if ctx.specialItems and ctx.specialItems[id] then
+        local owner = ctx.specialItems[id]
+        return M.KEEP, "special", type(owner) == "number" and owner or nil
+    end
     local tipped = anyActive(ctx, item.tooltipQuests)
     if tipped then return M.KEEP, "tooltip", tipped end
-    if M.NameInObjectives(item.name, ctx.objectiveTexts) then return M.KEEP, "objective" end
+    if M.NameInObjectives(item.name, ctx.objectiveTexts) then
+        local owner
+        for questID, texts in pairs(ctx.objectives or {}) do
+            if M.NameInObjectives(item.name, texts) and (not owner or questID < owner) then owner = questID end
+        end
+        return M.KEEP, "objective", owner
+    end
     if type(info) == "table" and info.isActive then return M.KEEP, "flagged" end
 
     local related, rxpRelated
@@ -241,12 +250,38 @@ function M.ReasonText(reason, questID, ctx)
     return tr("Quest nicht im Log", "Quest not in log")
 end
 
--- Sorted rows of both groups. `ctx.loose == false` leaves the second group out.
+-- The lines the item tooltip adds. Keep reasons without a quest name give no line rather than a vague one.
+local KEEP_LINES = {
+    starterActive = {"Startet Quest: %s", "Starts quest: %s"}, starterNew = {"Startet Quest: %s", "Starts quest: %s"},
+    questie = {"Für Quest: %s", "For quest: %s"}, rxp = {"Für Quest: %s", "For quest: %s"},
+    learned = {"Für Quest: %s", "For quest: %s"}, tooltip = {"Für Quest: %s", "For quest: %s"},
+    special = {"Für Quest: %s", "For quest: %s"}, objective = {"Für Quest: %s", "For quest: %s"},
+    followUp = {"Für Folgequest: %s", "For follow-up quest: %s"},
+    repeatable = {"Für wiederholbare Quest: %s", "For repeatable quest: %s"},
+    reward = {"Belohnung aus: %s", "Reward from: %s"},
+}
+
+function M.TooltipLines(group, reason, questID, ctx)
+    if group == M.KEEP then
+        if reason == "list" then return {tr("Auf der Behalten-Liste", "On the keep list")} end
+        local text = KEEP_LINES[reason]
+        local quest = text and name(ctx, questID)
+        if quest then return {string.format(tr(text[1], text[2]), quest)} end
+        return {}
+    end
+    return {tr("Nicht mehr benötigt", "No longer needed"), M.ReasonText(reason, questID, ctx)}
+end
+
+-- Sorted rows of both groups, and what is known about every quest item ID: {[itemID] = {group, reason, quest, lines}}.
+-- `ctx.loose == false` leaves the second group out of the rows (not out of the verdicts).
 function M.Build(items, ctx)
-    local safe, loose = {}, {}
+    local safe, loose, verdicts = {}, {}, {}
     for _, item in ipairs(items) do
         if M.IsQuestItem(item) then
             local group, reason, questID = M.Classify(item, ctx)
+            if not verdicts[item.item] then
+                verdicts[item.item] = {group = group, reason = reason, quest = questID, lines = M.TooltipLines(group, reason, questID, ctx)}
+            end
             if group ~= M.KEEP and (group == M.SAFE or ctx.loose ~= false) then
                 local row = {}
                 for key, value in pairs(item) do row[key] = value end
@@ -256,5 +291,5 @@ function M.Build(items, ctx)
             end
         end
     end
-    return safe, loose
+    return safe, loose, verdicts
 end

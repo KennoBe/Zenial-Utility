@@ -3,8 +3,9 @@ local Scan = {}
 NS.QuestItemScan = Scan
 local A, M, S = NS.Adapter, NS.QuestItemsModel, NS.QuestItemSources
 
--- Reads the bags, the quest log and (when allowed) Questie or RestedXP, then lets the model decide.
--- It changes nothing in the game.
+-- Reads the bags, the bank (only while it is open), the quest log and (when allowed) Questie or RestedXP,
+-- then lets the model decide. It changes nothing in the game. The last result stays in Scan.last for the
+-- window, the marks and the tooltip.
 
 local function db() return NS.App.db end
 
@@ -19,6 +20,27 @@ local function bagList()
     local index = _G.Enum and _G.Enum.BagIndex
     if type(index) == "table" and type(index.Keyring) == "number" then list[#list + 1] = index.Keyring end
     return list
+end
+
+-- The containers of the bank, as far as the client has them: the bank tabs of Forever, otherwise the bank and its bags.
+function Scan.BankBags()
+    local out = {}
+    local index = _G.Enum and _G.Enum.BagIndex
+    local api = _G.C_Container
+    if type(index) ~= "table" or type(api) ~= "table" then return out end
+    local function add(id)
+        if type(id) == "number" and (tonumber(A.Call(api.GetContainerNumSlots, id)) or 0) > 0 then out[#out + 1] = id end
+    end
+    if index.CharacterBankTab_1 ~= nil then
+        local n = 1
+        while index["CharacterBankTab_" .. n] ~= nil do add(index["CharacterBankTab_" .. n]); n = n + 1 end
+    else
+        add(index.Bank)
+        local n = 1
+        while index["BankBag_" .. n] ~= nil do add(index["BankBag_" .. n]); n = n + 1 end
+    end
+    table.sort(out)
+    return out
 end
 
 -- Quest IDs the tooltip of a bag item names. Only when the client has both line types.
@@ -41,7 +63,7 @@ local function tooltipQuests(bag, slot)
     return out
 end
 
--- Quest log: {active, names, objectiveTexts, specialItems} or nil, "collapsed" when not every quest is listed.
+-- Quest log: {active, names, objectiveTexts, objectives, specialItems} or nil, "collapsed" when not every quest is listed.
 local function readLog()
     local api = _G.C_QuestLog
     local log = {active = {}, names = {}, objectiveTexts = {}, objectives = {}, specialItems = {}}
@@ -71,12 +93,12 @@ local function readLog()
     return log
 end
 
--- Every quest item in the bags, in bag order.
-local function readBags()
+-- Every quest item in the given containers, in order.
+local function readContainers(list)
     local api, items = _G.C_Container, _G.C_Item
     local out = {}
     if type(api) ~= "table" or type(items) ~= "table" then return out end
-    for _, bag in ipairs(bagList()) do
+    for _, bag in ipairs(list) do
         for slot = 1, tonumber(A.Call(api.GetContainerNumSlots, bag)) or 0 do
             local info = A.Call(api.GetContainerItemInfo, bag, slot)
             if type(info) == "table" and info.itemID and info.hyperlink then
@@ -142,18 +164,6 @@ local function context(log)
     return ctx
 end
 
--- Returns {safe = rows, loose = rows}, or nil and "collapsed" when the quest log is not fully open.
-function Scan.Run()
-    local log, problem = readLog()
-    if not log then return nil, problem end
-    if db().questItemsAddons ~= false then S.StartIndex(function() if NS.QuestItems then NS.QuestItems.Refresh() end end) end
-    local ctx = context(log)
-    local items = readBags()
-    learn(ctx, items)
-    local safeRows, looseRows = M.Build(items, ctx)
-    return {safe = safeRows, loose = looseRows}
-end
-
 -- Counts of the quest items in the bags, by item ID.
 local function counts(items)
     local out = {}
@@ -162,19 +172,38 @@ local function counts(items)
 end
 
 local ACCEPT_SECONDS = 5
+local BANK_FIELDS = {"bag", "slot", "item", "link", "icon", "name", "count", "classID", "hasUse", "tooltipQuests"}
 
--- The player accepted a quest: items that arrive in the next seconds were handed out for it.
-function Scan.Accepted(questID)
-    if type(questID) ~= "number" then return end
-    Scan.Observe()
-    local now = tonumber(A.Call(_G.GetTime)) or 0
-    Scan.accepted = {quest = questID, time = now}
+local function serverTime()
+    return tonumber(A.Call(_G.GetServerTime)) or (type(_G.time) == "function" and tonumber(_G.time())) or 0
 end
 
--- Called while the feature is on: on every bag change and every accepted quest. Remembers matches and
--- items that rose right after a quest was accepted.
-function Scan.Observe()
-    local items = readBags()
+-- The bank while it is open: remembered for the character, because the quest marks of its items can only be read now.
+local function readBank()
+    local items = readContainers(Scan.BankBags())
+    local saved = {}
+    for _, item in ipairs(items) do
+        local copy = {}
+        for _, key in ipairs(BANK_FIELDS) do copy[key] = item[key] end
+        local info = item.questInfo
+        if type(info) == "table" then copy.questInfo = {isQuestItem = info.isQuestItem, questID = info.questID} end
+        saved[#saved + 1] = copy
+    end
+    NS.Characters.Data("questItems").bank = {t = serverTime(), items = saved}
+    return items
+end
+
+local function savedBank()
+    local bank = NS.Characters.Data("questItems").bank
+    if type(bank) ~= "table" or type(bank.items) ~= "table" then return nil end
+    return bank
+end
+
+function Scan.SetBankOpen(open) Scan.bankOpen = open == true end
+
+-- One full pass: bags, bank, learning, rows and verdicts. Returns the result, or nil and "collapsed".
+function Scan.Update()
+    local items = readContainers(bagList())
     local now = tonumber(A.Call(_G.GetTime)) or 0
     local after = counts(items)
     local risen = M.RisenItems(Scan.counts, after)
@@ -185,9 +214,46 @@ function Scan.Observe()
     elseif accepted then
         Scan.accepted = nil
     end
-    if #items == 0 then return end
-    local log = readLog()
-    if log then learn(context(log), items) end
+    local liveBank = Scan.bankOpen and readBank() or nil
+
+    local log, problem = readLog()
+    if not log then
+        Scan.last = {problem = problem}
+        NS.QuestItemMarks.Update(nil)
+        return nil, problem
+    end
+    if db().questItemsAddons ~= false then S.StartIndex(function() if NS.QuestItems then NS.QuestItems.Schedule() end end) end
+    local ctx = context(log)
+    learn(ctx, items)
+    local safeRows, looseRows, verdicts = M.Build(items, ctx)
+    local result = {safe = safeRows, loose = looseRows, verdicts = verdicts, bank = {}}
+
+    -- The bank list comes from the last visit; only an open bank is also marked.
+    local bank = savedBank()
+    if bank then
+        local bankSafe, bankLoose, bankVerdicts = M.Build(bank.items, ctx)
+        for _, row in ipairs(bankSafe) do row.inBank = true; result.bank[#result.bank + 1] = row end
+        for _, row in ipairs(bankLoose) do row.inBank = true; result.bank[#result.bank + 1] = row end
+        result.bankTime = bank.t
+        for itemID, verdict in pairs(bankVerdicts) do
+            if not verdicts[itemID] then verdicts[itemID] = verdict end
+        end
+    end
+    result.bankOpen = Scan.bankOpen == true
+    result.liveBank = liveBank ~= nil
+    Scan.last = result
+    NS.QuestItemMarks.Update(result)
+    return result
+end
+
+Scan.Run = Scan.Update
+Scan.Observe = Scan.Update
+
+-- The player accepted a quest: items that arrive in the next seconds were handed out for it.
+function Scan.Accepted(questID)
+    if type(questID) ~= "number" then return end
+    Scan.Update()
+    Scan.accepted = {quest = questID, time = tonumber(A.Call(_G.GetTime)) or 0}
 end
 
 function Scan.ForgetCounts() Scan.counts, Scan.accepted = nil, nil end

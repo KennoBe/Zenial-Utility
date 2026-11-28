@@ -5,7 +5,7 @@
 ## Author: ZENIAL
 ## Version: 1.3.4
 ## SavedVariables: ZenialUtilityDB, ZenialMinimapDB
-## OptionalDeps: Questie, QuestieDB, RXPGuides
+## OptionalDeps: Questie, QuestieDB, RXPGuides, Bagnon, Baganator, ZenialUI
 ## IconTexture: Interface\AddOns\ZenialUtility\Media\Icon.tga
 ## X-License: All Rights Reserved
 
@@ -52,6 +52,8 @@ Modules\LootRoll\HistoryWindow.lua
 Modules\QuestItems\Model.lua
 Modules\QuestItems\Sources.lua
 Modules\QuestItems\Scan.lua
+Modules\QuestItems\Marks.lua
+Modules\QuestItems\Tooltip.lua
 Modules\QuestItems\Window.lua
 ConfigWizard.lua
 Settings\SettingsSearch.lua

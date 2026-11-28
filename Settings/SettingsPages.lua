@@ -469,6 +469,8 @@ U.AddPage({id = "loot", group = GROUP_SETTINGS, title = {"Beute & Händler", "Lo
         section("questItemsBlock", {"Quest-Gegenstände", "Quest items"}, nil, "quest gegenstände items aufräumen cleanup zerstören destroy questie restedxp rxp"),
         toggle("questItems", {"Nicht mehr benötigte Quest-Gegenstände finden", "Find quest items you no longer need"}, nil, {keywords = "quest gegenstände items aufräumen cleanup zerstören destroy"}),
         toggle("questItemsLoose", {"Auch „Keine Quest im Log braucht das“ anzeigen", "Also show “No quest in your log needs this”"}, nil, {parent = "questItems", keywords = "quest log gruppe"}),
+        toggle("questItemsMark", {"In Taschen und Bank markieren", "Mark in bags and bank"}, nil, {parent = "questItems", keywords = "markieren rot mark bank taschen bags"}),
+        toggle("questItemsTooltip", {"Grund im Tooltip zeigen", "Show the reason in the tooltip"}, nil, {parent = "questItems", keywords = "tooltip grund reason"}),
         toggle("questItemsAddons", {"Daten aus Questie oder RestedXP nutzen", "Use data from Questie or RestedXP"}, nil, {parent = "questItems", keywords = "questie restedxp rxp addon"}),
         note(function()
             local found = NS.QuestItemSources.Found()

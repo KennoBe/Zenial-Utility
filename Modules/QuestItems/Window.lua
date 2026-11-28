@@ -121,16 +121,41 @@ end
 local function windowTitle() return tr("Quest-Gegenstände", "Quest items") end
 
 local listener = A.Listener({
-    BAG_UPDATE_DELAYED = function() Q.Refresh() end,
     QUEST_LOG_UPDATE = function() Q.Refresh() end,
     PLAYER_REGEN_ENABLED = function() Q.Refresh() end,
     PLAYER_REGEN_DISABLED = function() Q.Refresh() end,
 })
 Q.listener = listener
 
--- Runs while the feature is on, window open or not: remembers which quest an item belongs to.
+-- Runs while the feature is on, window open or not: remembers which quest an item belongs to, reads the bank
+-- while it is open and keeps the marks and tooltip lines current.
+local scheduled = false
+local function pass()
+    NS.QuestItemScan.Update()
+    if Q.frame and Q.frame:IsShown() then Q.Render() end
+end
+
+-- Bursts of events become one pass (immediately where the game has no timer).
+local function schedule()
+    local timer = _G.C_Timer
+    if type(timer) ~= "table" or type(timer.After) ~= "function" then return pass() end
+    if scheduled then return end
+    scheduled = true
+    timer.After(0.3, function() scheduled = false; pass() end)
+end
+Q.Schedule = schedule
+
+local function watching() return db().questItemsMark ~= false or db().questItemsTooltip ~= false end
+
 local learner = A.Listener({
-    BAG_UPDATE_DELAYED = function() NS.QuestItemScan.Observe() end,
+    BAG_UPDATE_DELAYED = schedule,
+    QUEST_LOG_UPDATE = function()
+        if watching() and not (Q.frame and Q.frame:IsShown()) then schedule() end
+    end,
+    BANKFRAME_OPENED = function() NS.QuestItemScan.SetBankOpen(true); schedule() end,
+    BANKFRAME_CLOSED = function() NS.QuestItemScan.SetBankOpen(false); schedule() end,
+    PLAYERBANKSLOTS_CHANGED = schedule,
+    BANK_TABS_CHANGED = schedule,
     QUEST_ACCEPTED = function(first, second)
         -- Some clients send the log index first, then the quest ID; others only the quest ID.
         NS.QuestItemScan.Accepted(type(second) == "number" and second or first)
@@ -157,30 +182,40 @@ local function create()
     Q.frame = f
 end
 
-function Q.Refresh()
+local function dateText(stamp)
+    local text = tonumber(stamp) and stamp > 0 and A.Call(_G.date, tr("%d.%m. %H:%M", "%m/%d %H:%M"), stamp)
+    return type(text) == "string" and text or "?"
+end
+
+-- Draws the last scan result.
+function Q.Render()
     local f = Q.frame
     if not f or not f:IsShown() then return end
-    local result, problem = NS.QuestItemScan.Run()
+    local result = NS.QuestItemScan.last or {}
+    result.safe, result.loose = result.safe or {}, result.loose or {}
     local destroyAllowed = canDestroy()
     local used, y = 0, 0
     local function nextRow()
         used = used + 1
         return f.rows[used] or createRow(f, used)
     end
-    if not result then
-        f.empty:SetText(problem == "collapsed" and tr("Questlog vollständig aufklappen, dann neu prüfen.", "Expand the whole quest log, then check again.") or "")
-    elseif #result.safe == 0 and #result.loose == 0 then
+    local bank = result.bank or {}
+    if result.problem then
+        f.empty:SetText(result.problem == "collapsed" and tr("Questlog vollständig aufklappen, dann neu prüfen.", "Expand the whole quest log, then check again.") or "")
+    elseif #result.safe == 0 and #result.loose == 0 and #bank == 0 then
         f.empty:SetText(tr("Keine Quest-Gegenstände, die du nicht mehr brauchst.", "No quest items you no longer need."))
     else
         f.empty:SetText("")
         local groups = {
-            {result.safe, tr("Sicher", "Safe")},
-            {result.loose, tr("Keine Quest im Log braucht das", "No quest in your log needs this")},
+            {result.safe, tr("Sicher", "Safe"), destroyAllowed},
+            {result.loose, tr("Keine Quest im Log braucht das", "No quest in your log needs this"), destroyAllowed},
+            -- The bank can only be reached while it is open.
+            {bank, string.format(tr("Bank (Stand %s)", "Bank (as of %s)"), dateText(result.bankTime)), destroyAllowed and result.bankOpen == true},
         }
         for _, group in ipairs(groups) do
             if #group[1] > 0 then
                 y = y + showHeading(nextRow(), group[2], y)
-                for _, entry in ipairs(group[1]) do y = y + showItem(nextRow(), entry, y, destroyAllowed) end
+                for _, entry in ipairs(group[1]) do y = y + showItem(nextRow(), entry, y, group[3]) end
             end
         end
     end
@@ -192,6 +227,13 @@ function Q.Refresh()
     f.content:SetHeight(math.max(ROW_HEIGHT, y))
     f.scroll:UpdateScrollChildRect()
     if f.scroll.RefreshScrollbar then f.scroll:RefreshScrollbar() end
+end
+
+function Q.Refresh()
+    local f = Q.frame
+    if not f or not f:IsShown() then return end
+    NS.QuestItemScan.Update()
+    Q.Render()
 end
 
 function Q.Show()
@@ -220,11 +262,21 @@ end
 function Q.SettingsChanged()
     local on = enabled()
     learner:Set(on)
-    if not on then NS.QuestItemScan.ForgetCounts()
-    elseif db().questItemsAddons ~= false then
-        NS.QuestItemSources.StartIndex(function() Q.Refresh() end)
+    NS.QuestItemMarks.Apply()
+    if on then
+        NS.QuestItemTooltip.Apply()
+        local frame, panel = _G.BankFrame, _G.BankPanel
+        if (frame and frame.IsShown and frame:IsShown()) or (panel and panel.IsShown and panel:IsShown()) then NS.QuestItemScan.SetBankOpen(true) end
+        if db().questItemsAddons ~= false then
+            NS.QuestItemSources.StartIndex(function() schedule() end)
+        end
+        if watching() then schedule() end
+    else
+        NS.QuestItemScan.ForgetCounts()
+        NS.QuestItemScan.SetBankOpen(false)
+        NS.QuestItemScan.last = nil
     end
     local f = Q.frame
     if not f or not f:IsShown() then return end
-    if not enabled() then f:Hide() else Q.Refresh() end
+    if not on then f:Hide() else Q.Refresh() end
 end

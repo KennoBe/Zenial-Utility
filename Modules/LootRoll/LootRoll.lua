@@ -17,6 +17,12 @@ local function wanted()
     return data ~= nil and data.modQoL == true and data.lootRoll == true
 end
 
+-- ZENIAL UI has its own roll window (module "lootroll"). While it runs it wins: this module leaves every roll to it.
+local function zenialUI()
+    local api = _G.ZenialUI
+    return type(api) == "table" and type(api.ModuleEnabled) == "function" and A.Call(api.ModuleEnabled, "lootroll") == true
+end
+
 -- One note per topic and session: a chat line per roll would only be noise.
 local function notice(key, text)
     if R.notices[key] then return end
@@ -52,6 +58,10 @@ end
 ----------------------------------------------------------------------
 local function afterWorld()
     local store = data()
+    if zenialUI() then
+        R.restored, store.session = true, nil
+        return
+    end
     local now, serverTime = N.Now(), N.ServerTime()
     if not R.restored then
         R.restored = true
@@ -165,6 +175,10 @@ end
 -- Greed on green from Comfort: the choice is made without a click, the card only shows it.
 -- The two START_LOOT_ROLL handlers run in either order.
 function R.AutoChoice(rollID, action)
+    if zenialUI() then
+        if type(_G.ZenialUI.LootRollAutoChoice) == "function" then A.Call(_G.ZenialUI.LootRollAutoChoice, rollID, action) end
+        return
+    end
     if not R.active then return end
     if R.state.rolls[rollID] then
         M.NoteAutoChoice(R.state, rollID, action, N.Now())
@@ -178,7 +192,7 @@ end
 -- Events
 ----------------------------------------------------------------------
 local function started(rollID, rollTime, lootHandle)
-    if not R.active or N.Gamepad() then return end
+    if not R.active or N.Gamepad() or zenialUI() then return end
     if not A.Public(rollID) or type(rollID) ~= "number" then
         N.ShowNative(rollID, rollTime)
         notice("badid", tr("Ein Wurf hatte keine lesbare Kennung und läuft im Blizzard-Fenster.", "A roll had no readable id and runs in the Blizzard window."))
@@ -254,10 +268,12 @@ end
 ----------------------------------------------------------------------
 -- Settings
 ----------------------------------------------------------------------
--- "off" | "active" | "gamepad" | "conflict:<name>" | "unsupported" | "reload"
+-- "off" | "active" | "gamepad" | "conflict:<name>" | "unsupported" | "reload" | "zenialui"
+-- "zenialui": the window of ZENIAL UI is on and handles the rolls.
 -- "reload": the game's own window was switched off earlier in this session and stays off until /reload,
 -- so the module stays in charge although it is switched off.
 function R.Status()
+    if (wanted() or N.suppressed) and zenialUI() then return "zenialui" end
     local ok, why = N.CanReplace()
     if wanted() then return ok and "active" or why end
     if N.suppressed then return "reload" end

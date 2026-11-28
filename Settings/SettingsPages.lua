@@ -361,6 +361,9 @@ end
 -- One sentence when the roll window is on but cannot take over; empty otherwise.
 local function lootRollHint()
     local status = NS.LootRoll.Status()
+    if status == "zenialui" then
+        return tr("ZENIAL UI übernimmt die Loot-Würfe.", "ZENIAL UI handles the loot rolls.")
+    end
     if status == "reload" then
         return tr("Das Blizzard-Fenster kommt nach /reload zurück. Bis dahin bleibt das Zenial-Fenster zuständig.", "The Blizzard window returns after /reload. Until then the Zenial window stays in charge.")
     end

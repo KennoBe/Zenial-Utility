@@ -457,12 +457,34 @@ U.AddPage({id = "loot", group = GROUP_SETTINGS, title = {"Beute & Händler", "Lo
             {id = "restock", title = {"Munition: Zielmenge", "Ammo: target amount"}, keywords = "pfeile kugeln arrows bullets"},
         }),
 
-        section("destroy", {"Graue Gegenstände zerstören", "Destroy grey items"}, nil, "zerstören destroy löschen delete"),
-        toggle("destroyGray", {"Zerstören per Klick erlauben", "Allow destroying by click"}, {"Shift-Klick auf „Billigster grauer Stapel“ der Infoleiste oder der Button hier. Nie im Kampf, nie automatisch.", "Shift-click the info bar's cheapest grey stack or the button here. Never in combat, never automatically."}, {keywords = "zerstören destroy"}),
+        section("destroy", {"Gegenstände zerstören", "Destroy items"}, nil, "zerstören destroy löschen delete"),
+        toggle("destroyGray", {"Zerstören per Klick erlauben", "Allow destroying by click"}, {"Nur per Klick, nie im Kampf, nie automatisch.", "Only by click, never in combat, never automatically."}, {keywords = "zerstören destroy"}),
         toggle("destroyConfirm", {"Vorher nachfragen", "Ask first"}, nil, {parent = "destroyGray"}),
+
+        section("destroyGrayBlock", {"Graue Gegenstände", "Grey items"}, {"Shift-Klick auf „Billigster grauer Stapel“ der Infoleiste geht auch.", "Shift-clicking the info bar's cheapest grey stack works too."}, "grau grey plunder junk zerstören destroy"),
         buttons({{text = {"Billigsten grauen Stapel zerstören", "Destroy cheapest grey stack"}, width = 290, enabled = function() return db().destroyGray == true end, action = function(v)
             if not NS.Inventory.RequestDestroy() then v:SetMessage(tr("Gerade nichts zu zerstören oder nicht erlaubt.", "Nothing to destroy right now, or not allowed.")) end
         end}}, {indent = true}),
+
+        section("questItemsBlock", {"Quest-Gegenstände", "Quest items"}, nil, "quest gegenstände items aufräumen cleanup zerstören destroy questie restedxp rxp"),
+        toggle("questItems", {"Nicht mehr benötigte Quest-Gegenstände finden", "Find quest items you no longer need"}, nil, {keywords = "quest gegenstände items aufräumen cleanup zerstören destroy"}),
+        toggle("questItemsLoose", {"Auch „Keine Quest im Log braucht das“ anzeigen", "Also show “No quest in your log needs this”"}, nil, {parent = "questItems", keywords = "quest log gruppe"}),
+        toggle("questItemsAddons", {"Daten aus Questie oder RestedXP nutzen", "Use data from Questie or RestedXP"}, nil, {parent = "questItems", keywords = "questie restedxp rxp addon"}),
+        note(function()
+            local found = NS.QuestItemSources.Found()
+            return found and (tr("Gefunden: ", "Found: ") .. found) or ""
+        end, {ref = "questItemsFound"}),
+        note(function()
+            local count = NS.QuestItems.KeepCount()
+            return string.format(count == 1 and tr("Behalten-Liste: %d Gegenstand", "Keep list: %d item") or tr("Behalten-Liste: %d Gegenstände", "Keep list: %d items"), count)
+        end, {ref = "questItemsKeep"}),
+        buttons({
+            {text = {"Leeren", "Clear"}, width = 130, keywords = "behalten liste leeren keep list clear", enabled = function() return NS.QuestItems.KeepCount() > 0 end, action = function(v)
+                NS.QuestItems.ClearKeep()
+                v:Changed()
+            end},
+            {text = {"Quest-Gegenstände aufräumen …", "Clean up quest items …"}, width = 290, keywords = "quest gegenstände aufräumen cleanup", enabled = function() return db().questItems == true end, action = function() NS.QuestItems.Show() end},
+        }, {indent = true}),
     }})
 
 ----------------------------------------------------------------------

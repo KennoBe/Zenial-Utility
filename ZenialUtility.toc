@@ -5,6 +5,7 @@
 ## Author: ZENIAL
 ## Version: 1.3.4
 ## SavedVariables: ZenialUtilityDB, ZenialMinimapDB
+## OptionalDeps: Questie, QuestieDB, RXPGuides
 ## IconTexture: Interface\AddOns\ZenialUtility\Media\Icon.tga
 ## X-License: All Rights Reserved
 
@@ -48,6 +49,10 @@ Modules\LootRoll\LootRoll.lua
 Modules\LootRoll\Cards.lua
 Modules\LootRoll\Demo.lua
 Modules\LootRoll\HistoryWindow.lua
+Modules\QuestItems\Model.lua
+Modules\QuestItems\Sources.lua
+Modules\QuestItems\Scan.lua
+Modules\QuestItems\Window.lua
 ConfigWizard.lua
 Settings\SettingsSearch.lua
 Settings\SettingsControls.lua

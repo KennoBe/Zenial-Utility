@@ -61,6 +61,9 @@ L.Defaults = {
     mailAlts = false,
     destroyGray = false,
     destroyConfirm = true,
+    questItems = false, -- window that finds quest items no quest needs any more; destroying stays a click
+    questItemsLoose = true, -- also list items that no quest in the log needs
+    questItemsAddons = true, -- read Questie or RestedXP when one is loaded
     modTooltip = true,
     ttUnit = false,
     ttLayout = "compact", -- compact | lines | blizz
@@ -162,7 +165,7 @@ L.Masters = {
         questTurnIn = false, questRewardValue = false, questZoneTrack = false},
     modWarnings = {warnDurability = false, warnBags = false, warnAmmo = false, warnPoison = false, warnReagents = false},
     modExtras = {screenshotLevel = false, screenshotBoss = false, tooltipIDs = false, rollTracker = false},
-    modInventory = {bagMove = false, xpText = false, xpPercent = false, mailAlts = false, destroyGray = false},
+    modInventory = {bagMove = false, xpText = false, xpPercent = false, mailAlts = false, destroyGray = false, questItems = false},
     modTooltip = {ttUnit = false, ttGathering = false, ttItemLevel = false, ttAnchor = "default", ttHealthBar = "default"},
     modQoL = {fastLoot = false, lootConfirmSolo = false, lootGreed = false, lootFeed = false, lootRoll = false, skipGossip = false,
         declineDuels = false, bgRelease = false, errorFilter = false, rankCheck = false,

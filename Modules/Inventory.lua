@@ -205,7 +205,12 @@ function V.Destroy(row)
         return false
     end
     A.Call(DeleteCursorItem)
-    A.Print(string.format(tr("Zerstört: %s (%s)", "Destroyed: %s (%s)"), row.link, A.Money(row.value)))
+    -- A row without a vendor value (a quest item) is reported without one.
+    if row.value == nil then
+        A.Print(string.format(tr("Zerstört: %s", "Destroyed: %s"), row.link))
+    else
+        A.Print(string.format(tr("Zerstört: %s (%s)", "Destroyed: %s (%s)"), row.link, A.Money(row.value)))
+    end
     return true
 end
 
@@ -235,16 +240,23 @@ local function confirmFrame()
 end
 
 -- Called from a click only. Shows the question unless the player turned it off.
-function V.RequestDestroy()
-    if not on("destroyGray") or A.Combat() then return false end
-    local row = V.CheapestGray()
-    if not row then return false end
+function V.RequestDestroyRow(row)
+    if not on("destroyGray") or A.Combat() or not row then return false end
     if not db().destroyConfirm then return V.Destroy(row) end
     local f = confirmFrame()
     f.row = row
-    f.text:SetText(string.format(tr("%s zerstören? Wert: %s", "Destroy %s? Value: %s"), row.link, A.Money(row.value)))
+    if row.value == nil then
+        f.text:SetText(string.format(tr("%s zerstören?", "Destroy %s?"), row.link))
+    else
+        f.text:SetText(string.format(tr("%s zerstören? Wert: %s", "Destroy %s? Value: %s"), row.link, A.Money(row.value)))
+    end
     f:Show()
     return true
+end
+
+function V.RequestDestroy()
+    if not on("destroyGray") or A.Combat() then return false end
+    return V.RequestDestroyRow(V.CheapestGray())
 end
 
 ----------------------------------------------------------------------

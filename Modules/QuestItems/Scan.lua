@@ -1,0 +1,193 @@
+local _, NS = ...
+local Scan = {}
+NS.QuestItemScan = Scan
+local A, M, S = NS.Adapter, NS.QuestItemsModel, NS.QuestItemSources
+
+-- Reads the bags, the quest log and (when allowed) Questie or RestedXP, then lets the model decide.
+-- It changes nothing in the game.
+
+local function db() return NS.App.db end
+
+local function itemIDFromLink(link)
+    if type(link) ~= "string" then return nil end
+    local id = link:match("item:(%d+)")
+    return id and tonumber(id) or nil
+end
+
+local function bagList()
+    local list = {0, 1, 2, 3, 4}
+    local index = _G.Enum and _G.Enum.BagIndex
+    if type(index) == "table" and type(index.Keyring) == "number" then list[#list + 1] = index.Keyring end
+    return list
+end
+
+-- Quest IDs the tooltip of a bag item names. Only when the client has both line types.
+local function tooltipQuests(bag, slot)
+    local lineTypes = _G.Enum and _G.Enum.TooltipDataLineType
+    local api = _G.C_TooltipInfo
+    if type(lineTypes) ~= "table" or type(api) ~= "table" then return nil end
+    local title, objective = lineTypes.QuestTitle, lineTypes.QuestObjective
+    if title == nil and objective == nil then return nil end
+    local data = A.Call(api.GetBagItem, bag, slot)
+    if type(data) ~= "table" or type(data.lines) ~= "table" then return nil end
+    local out = {}
+    for _, line in ipairs(data.lines) do
+        local ok, kind, id = pcall(function() return line.type, line.id end)
+        if ok and A.Public(kind) and A.Public(id) and type(id) == "number"
+            and ((title ~= nil and kind == title) or (objective ~= nil and kind == objective)) then
+            out[#out + 1] = id
+        end
+    end
+    return out
+end
+
+-- Quest log: {active, names, objectiveTexts, specialItems} or nil, "collapsed" when not every quest is listed.
+local function readLog()
+    local api = _G.C_QuestLog
+    local log = {active = {}, names = {}, objectiveTexts = {}, objectives = {}, specialItems = {}}
+    if type(api) ~= "table" then return nil, "collapsed" end
+    local shown, total = A.Call(api.GetNumQuestLogEntries)
+    local found = 0
+    for index = 1, tonumber(shown) or 0 do
+        local info = A.Call(api.GetInfo, index)
+        if type(info) == "table" and not info.isHeader and type(info.questID) == "number" and info.questID > 0 then
+            local questID = info.questID
+            found = found + 1
+            log.active[questID] = true
+            log.names[questID] = info.title
+            local objectives = A.Call(api.GetQuestObjectives, questID)
+            log.objectives[questID] = {}
+            for _, objective in ipairs(type(objectives) == "table" and objectives or {}) do
+                if type(objective) == "table" and type(objective.text) == "string" then
+                    log.objectiveTexts[#log.objectiveTexts + 1] = objective.text
+                    log.objectives[questID][#log.objectives[questID] + 1] = objective.text
+                end
+            end
+            local special = itemIDFromLink((A.Call(_G.GetQuestLogSpecialItemInfo, index)))
+            if special then log.specialItems[special] = questID end
+        end
+    end
+    if total ~= nil and found < (tonumber(total) or 0) then return nil, "collapsed" end
+    return log
+end
+
+-- Every quest item in the bags, in bag order.
+local function readBags()
+    local api, items = _G.C_Container, _G.C_Item
+    local out = {}
+    if type(api) ~= "table" or type(items) ~= "table" then return out end
+    for _, bag in ipairs(bagList()) do
+        for slot = 1, tonumber(A.Call(api.GetContainerNumSlots, bag)) or 0 do
+            local info = A.Call(api.GetContainerItemInfo, bag, slot)
+            if type(info) == "table" and info.itemID and info.hyperlink then
+                local classID = select(6, A.Call(items.GetItemInfoInstant, info.itemID))
+                local questInfo = A.Call(api.GetContainerItemQuestInfo, bag, slot)
+                local item = {bag = bag, slot = slot, item = info.itemID, link = info.hyperlink, icon = info.iconFileID,
+                    name = info.itemName, count = info.stackCount or 1, classID = classID,
+                    questInfo = type(questInfo) == "table" and questInfo or nil}
+                if M.IsQuestItem(item) then
+                    item.tooltipQuests = tooltipQuests(bag, slot)
+                    item.hasUse = A.Call(items.GetItemSpell, info.itemID) ~= nil
+                    out[#out + 1] = item
+                end
+            end
+        end
+    end
+    return out
+end
+
+local function links()
+    local data = NS.Characters.Data("questItems")
+    data.links = type(data.links) == "table" and data.links or {}
+    return data.links
+end
+
+local function addLink(itemID, questID)
+    local list = links()
+    list[itemID] = type(list[itemID]) == "table" and list[itemID] or {}
+    list[itemID][questID] = true
+end
+
+-- Every match of an item with a quest in the log is remembered for this character, by IDs.
+local function learn(ctx, items)
+    local owned = {}
+    for _, item in ipairs(items) do
+        owned[item.item] = true
+        for _, questID in ipairs(M.Learn(item, ctx)) do addLink(item.item, questID) end
+    end
+    M.PruneLinks(links(), owned)
+end
+
+local function context(log)
+    local data = db()
+    local api = _G.C_QuestLog
+    local ctx = {
+        keep = NS.Characters.Data("questItems").keep or {}, links = links(),
+        active = log.active, objectiveTexts = log.objectiveTexts, objectives = log.objectives, specialItems = log.specialItems,
+        loose = data.questItemsLoose ~= false,
+    }
+    ctx.isCompleted = function(questID)
+        return type(api) == "table" and A.Call(api.IsQuestFlaggedCompleted, questID) == true
+    end
+    if data.questItemsAddons ~= false then
+        ctx.questie = S.Questie(log.active, ctx.isCompleted)
+        ctx.rxp = S.RXP()
+    end
+    ctx.questName = function(questID)
+        local name = log.names[questID]
+        if not name and type(api) == "table" then name = A.Call(api.GetTitleForQuestID, questID) end
+        if not name and ctx.questie and ctx.questie.questName then name = ctx.questie.questName(questID) end
+        return type(name) == "string" and name or nil
+    end
+    return ctx
+end
+
+-- Returns {safe = rows, loose = rows}, or nil and "collapsed" when the quest log is not fully open.
+function Scan.Run()
+    local log, problem = readLog()
+    if not log then return nil, problem end
+    if db().questItemsAddons ~= false then S.StartIndex(function() if NS.QuestItems then NS.QuestItems.Refresh() end end) end
+    local ctx = context(log)
+    local items = readBags()
+    learn(ctx, items)
+    local safeRows, looseRows = M.Build(items, ctx)
+    return {safe = safeRows, loose = looseRows}
+end
+
+-- Counts of the quest items in the bags, by item ID.
+local function counts(items)
+    local out = {}
+    for _, item in ipairs(items) do out[item.item] = (out[item.item] or 0) + (item.count or 1) end
+    return out
+end
+
+local ACCEPT_SECONDS = 5
+
+-- The player accepted a quest: items that arrive in the next seconds were handed out for it.
+function Scan.Accepted(questID)
+    if type(questID) ~= "number" then return end
+    Scan.Observe()
+    local now = tonumber(A.Call(_G.GetTime)) or 0
+    Scan.accepted = {quest = questID, time = now}
+end
+
+-- Called while the feature is on: on every bag change and every accepted quest. Remembers matches and
+-- items that rose right after a quest was accepted.
+function Scan.Observe()
+    local items = readBags()
+    local now = tonumber(A.Call(_G.GetTime)) or 0
+    local after = counts(items)
+    local risen = M.RisenItems(Scan.counts, after)
+    Scan.counts = after
+    local accepted = Scan.accepted
+    if accepted and now - accepted.time <= ACCEPT_SECONDS then
+        for _, itemID in ipairs(risen) do addLink(itemID, accepted.quest) end
+    elseif accepted then
+        Scan.accepted = nil
+    end
+    if #items == 0 then return end
+    local log = readLog()
+    if log then learn(context(log), items) end
+end
+
+function Scan.ForgetCounts() Scan.counts, Scan.accepted = nil, nil end

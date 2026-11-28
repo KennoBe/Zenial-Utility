@@ -28,6 +28,7 @@ App:AddModule(NS.Reminders)
 App:AddModule(NS.Quests)
 App:AddModule(NS.InfoBar)
 App:AddModule(NS.Inventory)
+App:AddModule(NS.QuestItems)
 App:AddModule(NS.Tooltips)
 App:AddModule(NS.Comfort)
 App:AddModule(NS.LootFeed)
@@ -130,6 +131,7 @@ SlashCmdList.ZENIALUTILITY = function(command)
     elseif lootCommand == "debug" then
         A.Print("loot roll: " .. NS.LootRoll.Status())
         for _, line in ipairs(NS.LootRoll.Dump()) do A.Print(line) end
+    elseif command == "quest" then NS.QuestItems.Slash()
     elseif command == "config" then NS.Setup.Open()
     elseif NS.SettingsUI.Titles[command] then NS.SettingsUI.Open(command)
     else NS.SettingsUI.Toggle() end

@@ -50,7 +50,7 @@ local function errors(lines)
         lines[#lines + 1] = string.format("%dx %s: %s", entry.count, entry.addon, entry.message)
         lines[#lines + 1] = "  first=" .. stamp(entry.first) .. " last=" .. stamp(entry.last)
         local stack = entry.stack or ""
-        if #stack > X.MAX_ERROR_STACK then stack = stack:sub(1, X.MAX_ERROR_STACK) .. "…" end
+        if #stack > X.MAX_ERROR_STACK then stack = NS.Logic.TrimUTF8(stack, X.MAX_ERROR_STACK) .. "…" end
         if stack ~= "" then lines[#lines + 1] = "  " .. stack:gsub("\n", "\n  ") end
         if (entry.locals or "") ~= "" then lines[#lines + 1] = "  locals: " .. entry.locals end
     end

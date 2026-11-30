@@ -137,6 +137,7 @@ function U.fixed.logging(v, page)
 
     ------------------------------------------------------------------ errors
     local errorHeader = K.SectionHeader(content, tr("Fehler", "Errors"))
+    v.loggingErrorHeader = errorHeader
     local errorButtons = frame(28)
     local copyErrors = T.Button(errorButtons, tr("Kopieren", "Copy"), 110, 26, function() NS.LogExport.Show("errors") end, "secondary")
     copyErrors:SetPoint("TOPLEFT", 0, 0)
@@ -326,7 +327,7 @@ function U.fixed.logging(v, page)
             end
             button:SetShown(index <= errorCount)
         end
-        errorHeader:SetCount(#errs > 0 and #errs or "")
+        errorHeader:SetCount(#errs > errorCount and string.format(tr("%d von %d", "%d of %d"), errorCount, #errs) or (#errs > 0 and #errs or ""))
         empty:SetShown(#errs == 0)
         copyErrors:SetEnabled(#errs > 0)
         clear:SetEnabled(#errs > 0)

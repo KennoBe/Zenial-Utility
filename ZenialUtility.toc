@@ -59,6 +59,7 @@ Modules\QuestItems\Tooltip.lua
 Modules\QuestItems\Window.lua
 Modules\Logging\Store.lua
 Modules\Logging\Errors.lua
+Modules\Logging\Perf.lua
 ConfigWizard.lua
 Settings\SettingsSearch.lua
 Settings\SettingsControls.lua

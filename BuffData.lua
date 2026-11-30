@@ -1,5 +1,6 @@
 local _, NS = ...
 
+-- Shared file: the canonical copy is _dev/shared/BuffData.lua, ZenialUtility and ZenialUI each carry a byte-identical copy (sync_shared.py).
 -- Every spell ID here exists in the 1.60.1.70790 game tables. `ranks` lists rank chains in learning
 -- order; several chains mean "any one of these" (armors, aspects, blessings). `also` are spells that
 -- count as covering the buff without being a rank of it (the group version of a buff).

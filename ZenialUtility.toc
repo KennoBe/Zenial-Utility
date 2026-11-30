@@ -30,7 +30,7 @@ Characters.lua
 Profiles.lua
 Modules\AutoBuy\ReagentData.lua
 Modules\AutoBuy\AutoBuy.lua
-Modules\Reminders\BuffData.lua
+BuffData.lua
 Modules\Reminders\Reminders.lua
 Modules\ActionRanks.lua
 Modules\Quests.lua

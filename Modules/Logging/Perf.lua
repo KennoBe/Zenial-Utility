@@ -9,6 +9,7 @@ local A = NS.Adapter
 P.CPU_INTERVAL = 2
 P.MEMORY_INTERVAL = 300
 P.HISTORY = 60
+P.FIRST_SAMPLE_DELAY = 30
 P.GROWTH_WINDOW = 1800
 P.GROWTH_MIN_SPAN = 600
 P.CPU_WARN, P.CPU_BAD = 0.3, 1.0
@@ -19,7 +20,7 @@ local stats = {}     -- folder name -> {name, title, cpu, history, memoryKB, sam
 local order = {}     -- folder names of loaded addons
 local listed = false
 local cpuTicker, memoryTicker, frame
-local pending = false
+local pending, firstScheduled = false, false
 
 local function clock()
     local value = A.Call(GetTime)
@@ -201,15 +202,24 @@ function P.SettingsChanged()
     if cpuTicker or not (_G.C_Timer and type(C_Timer.NewTicker) == "function") then return end
     cpuTicker = C_Timer.NewTicker(P.CPU_INTERVAL, cpuTick)
     memoryTicker = C_Timer.NewTicker(P.MEMORY_INTERVAL, P.MeasureMemoryNow)
-    P.MeasureMemoryNow()
+    -- No synchronous scan here: it would hitch the login and sample a low baseline while addons still load.
+    if not firstScheduled and type(C_Timer.After) == "function" then
+        firstScheduled = true
+        C_Timer.After(P.FIRST_SAMPLE_DELAY, function()
+            firstScheduled = false
+            if cpuTicker and enabled() then P.MeasureMemoryNow() end
+        end)
+    end
 end
 
 function P.Install()
     if frame or type(CreateFrame) ~= "function" then return end
     frame = CreateFrame("Frame")
-    for _, event in ipairs({"PLAYER_REGEN_ENABLED", "PLAYER_LOGOUT"}) do pcall(frame.RegisterEvent, frame, event) end
+    for _, event in ipairs({"PLAYER_REGEN_ENABLED", "PLAYER_LOGOUT", "ADDON_LOADED"}) do pcall(frame.RegisterEvent, frame, event) end
     frame:SetScript("OnEvent", function(_, event)
-        if event == "PLAYER_REGEN_ENABLED" then
+        if event == "ADDON_LOADED" then
+            refreshList()
+        elseif event == "PLAYER_REGEN_ENABLED" then
             if pending and enabled() then P.MeasureMemoryNow() end
         elseif event == "PLAYER_LOGOUT" then
             pcall(writeSummary)

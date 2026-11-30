@@ -9,6 +9,7 @@ L.Defaults = {
     modComfort = true,
     modWarnings = true,
     modExtras = true,
+    logAlwaysOn = true, -- keep Lua errors and blocked actions
     mapReveal = "off", -- off | soft | full
     revealAlpha = .6,
     waypoints = true,

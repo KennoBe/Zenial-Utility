@@ -35,6 +35,7 @@ App:AddModule(NS.LootFeed)
 App:AddModule(NS.FlightTimer)
 App:AddModule(NS.LootRoll)
 App:AddModule(NS.ActionRanks)
+App:AddModule(NS.LogErrors)
 
 function App:GraphicsConfirm()
     NS.GraphicsConfirm.Show()
@@ -48,6 +49,7 @@ end
 function App:Initialize()
     if self.db then return end
     NS.LogStore.Init()
+    NS.LogErrors.Install()
     local fresh = type(ZenialUtilityDB) ~= "table" or next(ZenialUtilityDB) == nil
     self.db = L.Sanitize(ZenialUtilityDB)
     ZenialUtilityDB = self.db

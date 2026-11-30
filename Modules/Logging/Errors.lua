@@ -12,7 +12,6 @@ E.MAX_MESSAGE = 1024
 
 local previous, installed, busy
 local index = {}      -- key -> persisted entry
-local session = {}    -- key -> count since login
 local sessionTotal = 0
 local lastBadge, badgePending = nil, false
 local frame
@@ -99,12 +98,11 @@ end
 local function prune()
     local limit = now() - E.MAX_AGE
     for key, entry in pairs(index) do
-        if entry.last < limit then index[key] = nil; session[key] = nil end
+        if entry.last < limit then index[key] = nil end
     end
     local list = sorted()
     for position = E.MAX_ERRORS + 1, #list do
         index[list[position].key] = nil
-        session[list[position].key] = nil
     end
     persist()
 end
@@ -119,33 +117,54 @@ local function add(key, addon, message, stack, locals)
             count = 1, first = stamp, last = stamp}
         prune()
     end
-    session[key] = (session[key] or 0) + 1
     sessionTotal = sessionTotal + 1
     refreshBadge()
 end
 
-local function record(message)
-    if not enabled() then return end
+-- Leading frames of our own handler (and the pcall around it) are not the error's origin.
+local function trimStack(stack)
+    local lines, first = {}, 1
+    for line in (stack .. "\n"):gmatch("([^\n]*)\n") do lines[#lines + 1] = line end
+    while first <= #lines do
+        local line = lines[first]
+        if line:find("Logging[/\\]Errors%.lua") or line:find("%[C%]: in function [`'<]?pcall") then
+            first = first + 1
+        else
+            break
+        end
+    end
+    return table.concat(lines, "\n", first)
+end
+
+-- Builds message, stack, addon and dedupe key. Returns nil while recording is off.
+local function prepare(message, rawStack)
+    if not enabled() then return nil end
     local hidden = not readable(message)
     local msg = hidden and "<secret>" or text(message, E.MAX_MESSAGE)
-    local stack, locals = "", ""
-    if type(debugstack) == "function" then
-        local ok, value = pcall(debugstack, 3)
-        if ok then stack = text(value, E.MAX_STACK) end
-    end
-    if type(debuglocals) == "function" then
-        local ok, value = pcall(debuglocals, 3)
-        if ok and value ~= nil then locals = text(value, E.MAX_LOCALS) end
-    end
+    local stack = trimStack(type(rawStack) == "string" and text(rawStack, E.MAX_STACK) or "")
     local addon = hidden and E.AddonFrom(stack) or E.AddonFrom(msg, stack)
     local key = msg:gsub("0x%x+", "0x") .. "\n" .. (stack:match("^[^\n]*") or "")
-    add(key, addon, msg, stack, locals)
+    return key, addon, msg, stack
 end
 
 local function handler(message, ...)
     if not busy then
         busy = true
-        pcall(record, message)
+        -- Capture inside the handler: pcall adds one frame, so level 3 skips pcall and this handler.
+        local stack
+        if type(debugstack) == "function" then
+            local ok, value = pcall(debugstack, 3)
+            if ok then stack = value end
+        end
+        local ok, key, addon, msg, trimmed = pcall(prepare, message, stack)
+        if ok and key then
+            local locals = ""
+            if not index[key] and type(debuglocals) == "function" then
+                local got, value = pcall(debuglocals, 3)
+                if got and value ~= nil then locals = text(value, E.MAX_LOCALS) end
+            end
+            pcall(add, key, addon, msg, trimmed, locals)
+        end
         busy = false
     end
     if previous then return previous(message, ...) end
@@ -180,7 +199,7 @@ function E.Install()
     if installed then return end
     installed = true
     if not NS.LogStore.log then NS.LogStore.Init() end
-    index, session, sessionTotal = {}, {}, 0
+    index, sessionTotal = {}, 0
     local raw = NS.LogStore.log.errors
     if type(raw) == "table" then
         for _, item in pairs(raw) do
@@ -210,7 +229,7 @@ function E.Count()
 end
 
 function E.Clear()
-    index, session, sessionTotal = {}, {}, 0
+    index, sessionTotal = {}, 0
     if NS.LogStore.log then persist() end
     refreshBadge()
 end

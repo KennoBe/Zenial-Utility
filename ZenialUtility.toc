@@ -60,6 +60,7 @@ Modules\QuestItems\Window.lua
 Modules\Logging\Store.lua
 Modules\Logging\Errors.lua
 Modules\Logging\Perf.lua
+Modules\Logging\Recorder.lua
 ConfigWizard.lua
 Settings\SettingsSearch.lua
 Settings\SettingsControls.lua

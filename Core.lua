@@ -37,6 +37,7 @@ App:AddModule(NS.LootRoll)
 App:AddModule(NS.ActionRanks)
 App:AddModule(NS.LogErrors)
 App:AddModule(NS.LogPerf)
+App:AddModule(NS.LogRecorder)
 
 function App:GraphicsConfirm()
     NS.GraphicsConfirm.Show()
@@ -57,6 +58,7 @@ function App:Initialize()
     NS.Profiles.Initialize()
     NS.Setup.Initialize(fresh)
     NS.LogPerf.Install()
+    NS.LogRecorder.Install()
 end
 
 local driver = CreateFrame("Frame")

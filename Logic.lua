@@ -99,6 +99,7 @@ L.Defaults = {
     errTarget = false,
     rankCheck = false, -- mark action buttons that hold a lower rank than the one learned
     rankNotify = false, -- short chat note when newly learned ranks leave old ones on the bars
+    rankUpgrade = false, -- put a newly learned higher rank on the bar slots that hold the lower one
     hideBags = "show", -- show | hide | hover
     hideMicro = "show",
     hideClock = "show",
@@ -170,7 +171,7 @@ L.Masters = {
     modInventory = {bagMove = false, xpText = false, xpPercent = false, mailAlts = false, destroyGray = false, questItems = false},
     modTooltip = {ttUnit = false, ttGathering = false, ttItemLevel = false, ttAnchor = "default", ttHealthBar = "default"},
     modQoL = {fastLoot = false, lootConfirmSolo = false, lootGreed = false, lootFeed = false, lootRoll = false, skipGossip = false,
-        declineDuels = false, bgRelease = false, errorFilter = false, rankCheck = false,
+        declineDuels = false, bgRelease = false, errorFilter = false, rankCheck = false, rankUpgrade = false,
         hideBags = "show", hideMicro = "show", hideClock = "show", hideCalendar = "show", hideTracking = "show", hideZoneText = "show"},
 }
 

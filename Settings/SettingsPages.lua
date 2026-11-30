@@ -623,9 +623,10 @@ U.AddPage({id = "interface", group = GROUP_SETTINGS, title = {"Interface & Meldu
         choice("hideTracking", {"Aufspüren an der Minikarte", "Minimap tracking"}, VISIBILITY, {keywords = "aufspüren tracking minimap"}),
         choice("hideZoneText", {"Gebietsname an der Minikarte", "Minimap zone name"}, VISIBILITY, {keywords = "gebiet zone name minimap"}),
 
-        section("ranks", {"Zauberränge auf Aktionsleisten", "Spell ranks on action bars"}, {"Markiert Buttons mit einem niedrigeren Rang als dem erlernten. Leisten und Makros bleiben unverändert.", "Marks buttons with a lower rank than the one learned. Bars and macros stay unchanged."}, "rang rank aktionsleiste action bar downrank"),
+        section("ranks", {"Zauberränge auf Aktionsleisten", "Spell ranks on action bars"}, {"Markiert Buttons mit einem niedrigeren Rang als dem erlernten und setzt auf Wunsch den höheren ein. Makros bleiben unverändert.", "Marks buttons with a lower rank than the one learned and can put in the higher one. Macros stay unchanged."}, "rang rank aktionsleiste action bar downrank"),
         toggle("rankCheck", {"Veraltete Zauberränge markieren", "Mark outdated spell ranks"}, {"Kleiner Punkt oben links am Button und ein Hinweis im Tooltip. Nur direkt abgelegte Zauber, keine Makros.", "Small dot in the button's top-left corner and a note in the tooltip. Only spells placed directly, no macros."}, {keywords = "rang rank markieren mark"}),
         toggle("rankNotify", {"Nach dem Erlernen kurz im Chat melden", "Short chat note after learning"}, nil, {parent = "rankCheck", keywords = "chat"}),
+        toggle("rankUpgrade", {"Höheren Rang automatisch einsetzen", "Put in higher rank automatically"}, {"Ersetzt nach dem Erlernen eines neuen Rangs den alten auf deinen Aktionsbuttons und meldet die Anzahl im Chat. Makros, Gegenstände und ignorierte Zauber oder Plätze bleiben unberührt.", "After you learn a new rank, replaces the old one on your action buttons and reports the number in chat. Macros, items and ignored spells or slots stay untouched."}, {parent = "rankCheck", keywords = "rang rank automatisch auto ersetzen replace upgrade"}),
         custom("rankList", buildRanks, {{id = "ranks", title = {"Zauber oder Platz ignorieren", "Ignore spell or slot"}, keywords = "ausnahme exception downranking"}}),
     }})
 

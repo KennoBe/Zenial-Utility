@@ -78,10 +78,24 @@ function S.Clock()
     return value
 end
 
+local function finite(value)
+    return type(value) == "number" and value == value and value ~= math.huge and value ~= -math.huge
+end
+
+local function whole(value)
+    return finite(value) and value == math.floor(value)
+end
+
+-- Types alone are not enough: absurd counters must not reach the eviction loop.
 local function validRecording(rec)
-    return type(rec) == "table" and type(rec.meta) == "table" and type(rec.header) == "table"
-        and type(rec.entries) == "table" and type(rec.first) == "number" and type(rec.last) == "number"
-        and type(rec.bytes) == "number" and type(rec.dropped) == "number" and type(rec.evicted) == "number"
+    if not (type(rec) == "table" and type(rec.meta) == "table" and type(rec.header) == "table"
+        and type(rec.entries) == "table") then return false end
+    if not (whole(rec.first) and whole(rec.last) and finite(rec.bytes) and finite(rec.dropped) and finite(rec.evicted)) then
+        return false
+    end
+    if rec.first < 1 or rec.first > rec.last + 1 or rec.last - rec.first + 1 > S.MAX_ENTRIES then return false end
+    if rec.bytes < 0 or rec.bytes > S.MAX_BYTES or rec.dropped < 0 or rec.evicted < 0 then return false end
+    return true
 end
 
 -- Reads and repairs the SavedVariable. Anything of a foreign format is replaced, not guessed at.
@@ -123,13 +137,14 @@ local function store(line)
     rec.last = rec.last + 1
     rec.entries[rec.last] = line
     rec.bytes = rec.bytes + #line
-    while rec.last - rec.first + 1 > S.MAX_ENTRIES or rec.bytes > S.MAX_BYTES do
+    while rec.first <= rec.last and (rec.last - rec.first + 1 > S.MAX_ENTRIES or rec.bytes > S.MAX_BYTES) do
         local old = rec.entries[rec.first]
         if type(old) == "string" then rec.bytes = math.max(0, rec.bytes - #old) end
         rec.entries[rec.first] = nil
         rec.first = rec.first + 1
         rec.evicted = rec.evicted + 1
     end
+    if rec.first > rec.last then rec.bytes = 0 end
     return true
 end
 S.Store = store

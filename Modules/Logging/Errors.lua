@@ -188,19 +188,6 @@ local function countKnown(message)
     end
 end
 
--- Stack level that skips the error handler frames, as the Blizzard and BugGrabber handlers compute it.
--- The pcall around debugstack adds one frame of its own.
-local function stackLevel()
-    if type(GetCallstackHeight) == "function" and type(GetErrorCallstackHeight) == "function" then
-        local okA, height = pcall(GetCallstackHeight)
-        local okB, errorHeight = pcall(GetErrorCallstackHeight)
-        if okA and okB and type(height) == "number" and type(errorHeight) == "number" then
-            return math.max(1, height - (errorHeight - 1) + 1)
-        end
-    end
-    return 3
-end
-
 local function handler(message, ...)
     if not busy and enabled() then
         busy = true
@@ -213,7 +200,7 @@ local function handler(message, ...)
             -- Capture inside the handler: pcall adds one frame, so the level skips pcall and this handler.
             local stack
             if type(debugstack) == "function" then
-                local ok, value = pcall(debugstack, stackLevel())
+                local ok, value = pcall(debugstack, 3)
                 if ok then stack = value end
             end
             local ok, key, addon, msg, trimmed = pcall(prepare, message, stack)

@@ -118,14 +118,13 @@ function P.MeasureMemoryNow()
     return true
 end
 
+-- Errors of this session only (since login), not the stored history of the last days.
 local function errorsByAddon()
-    local out = {}
-    local list = NS.LogErrors and NS.LogErrors.List and NS.LogErrors.List() or {}
-    for _, entry in ipairs(list) do
-        local addon = entry.addon
-        if type(addon) == "string" then out[addon] = (out[addon] or 0) + (tonumber(entry.count) or 0) end
+    if NS.LogErrors and type(NS.LogErrors.SessionByAddon) == "function" then
+        local ok, counts = pcall(NS.LogErrors.SessionByAddon)
+        if ok and type(counts) == "table" then return counts end
     end
-    return out
+    return {}
 end
 
 local RANK = {ok = 1, warn = 2, bad = 3}

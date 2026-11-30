@@ -159,6 +159,7 @@ function S.Note(kind, ...)
 end
 
 -- Rate-limited append for high-frequency sources. Returns true when the line was stored.
+-- line may be a function that builds the text; it only runs for lines that pass the rate limit.
 function S.Append(line)
     local rec = S.Recording()
     if not rec then return false end
@@ -175,6 +176,11 @@ function S.Append(line)
         S.bucketDropped = S.bucketDropped + 1
         rec.dropped = rec.dropped + 1
         return false
+    end
+    if type(line) == "function" then
+        local ok, built = pcall(line)
+        if not ok then return false end
+        line = built
     end
     return store(line)
 end

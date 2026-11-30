@@ -79,7 +79,19 @@ end
 
 function Log.Write(id, kind, ...)
     if not active[id] then return end
-    NS.LogStore.Append(fields(id, kind, ...))
+    local args = {n = select("#", ...), ...}
+    -- Encoding happens only for lines that pass the rate limit.
+    NS.LogStore.Append(function() return fields(id, kind, unpack(args, 1, args.n)) end)
+end
+
+-- Records only the kind, the argument count and optionally a name; no argument values.
+function R.WriteBare(id, kind, argc, name)
+    if not active[id] then return end
+    NS.LogStore.Append(function()
+        local line = string.format("%.3f %s %s argc=%d", NS.LogStore.Clock(), tostring(id), tostring(kind), tonumber(argc) or 0)
+        if name ~= nil then line = line .. "\n  [1]=" .. NS.LogStore.Encode(name) end
+        return line
+    end)
 end
 
 function Log.Mark(text)
@@ -113,7 +125,12 @@ function Log.Pseudonym(kind, value)
     local key = type(value) == "number" and value or tostring(value)
     if not set.map[key] then
         set.count = set.count + 1
-        set.map[key] = "Konto " .. letters(set.count)
+        local isGerman = type(GetLocale) == "function" and GetLocale() == "deDE"
+        local label
+        if kind == "account" then label = isGerman and "Konto" or "Account"
+        elseif kind == "gameaccount" then label = isGerman and "Spielkonto" or "Game account"
+        else label = kind end
+        set.map[key] = label .. " " .. letters(set.count)
     end
     return set.map[key]
 end
@@ -170,16 +187,18 @@ local function startCapture()
     return (pcall(capture.RegisterAllEvents, capture))
 end
 
+local PRIVATE_EVENTS = {"^CHAT_MSG_", "^BN_", "^CLUB_", "^PARTY_INVITE", "^GUILD_INVITE", "^DUEL_", "^TRADE_"}
+
 local function onCaptureEvent(_, event, ...)
     if not active.events or not A.Public(event) then return end
     if eventFilter and event ~= eventFilter then return end
-    Log.Write("events", event, ...)
-    if event == "COMBAT_LOG_EVENT_UNFILTERED" and type(CombatLogGetCurrentEventInfo) == "function" then
-        local function forward(ok, ...)
-            if ok then Log.Write("events", "COMBAT_LOG_CURRENT_EVENT_INFO", ...) end
+    -- Chat, Battle.net, club, invite, duel and trade events carry names and texts: name and count only.
+    if type(event) == "string" then
+        for _, pattern in ipairs(PRIVATE_EVENTS) do
+            if event:find(pattern) then R.WriteBare("events", event, select("#", ...)); return end
         end
-        forward(pcall(CombatLogGetCurrentEventInfo))
     end
+    Log.Write("events", event, ...)
 end
 
 R.AddCore({id = "events", title = {"Ereignisse", "Events"}, owner = "ZenialUtility"})
@@ -291,9 +310,10 @@ local function status()
     local on, remaining = Log.Running()
     local rec = NS.LogStore.Recording()
     local entries = rec and (rec.last - rec.first + 1) or 0
-    if on then say(string.format("Aufnahme läuft, noch %d s, %d Einträge", math.ceil(remaining), entries))
-    elseif rec then say(string.format("Aufnahme gespeichert, %d Einträge", entries))
-    else say("Keine Aufnahme") end
+    if on then say(string.format(NS.Text("Aufnahme läuft, noch %d s, %d Einträge", "Recording running, %d s left, %d entries"),
+        math.ceil(remaining), entries))
+    elseif rec then say(string.format(NS.Text("Aufnahme gespeichert, %d Einträge", "Recording saved, %d entries"), entries))
+    else say(NS.Text("Keine Aufnahme", "No recording")) end
 end
 
 local function begin(opts)
@@ -303,9 +323,9 @@ local function begin(opts)
     end
     opts.replace = true
     local ok, reason = Log.Start(opts)
-    if ok then say("Aufnahme läuft")
-    elseif reason == "bad_event" then say("Ungültiger Eventname")
-    else say("Keine passende Kategorie") end
+    if ok then say(NS.Text("Aufnahme läuft", "Recording running"))
+    elseif reason == "bad_event" then say(NS.Text("Unbekanntes Ereignis", "Unknown event"))
+    else say(NS.Text("Keine passende Kategorie", "No matching category")) end
     return ok
 end
 
@@ -331,14 +351,14 @@ function R.Slash(input)
     elseif PRESETS[command] then begin({categories = PRESETS[command], seconds = seconds(rest)})
     elseif command == "stop" then Log.Stop("user")
     elseif command == "mark" then
-        if not Log.Mark(rest) then say("Keine Aufnahme aktiv") end
+        if not Log.Mark(rest) then say(NS.Text("Keine Aufnahme aktiv", "No recording active")) end
     elseif command == "export" then
         if NS.LogExport and type(NS.LogExport.Show) == "function" then NS.LogExport.Show() else status() end
     elseif command == "clear" then
         Log.Stop("user")
         if NS.LogStore.log then NS.LogStore.log.recording = nil end
     elseif command == "status" then status()
-    else say("/zlog start [s] | event NAME [s] | proc | crit | shots | community | stop | mark TEXT | export | clear | status") end
+    else say("/zlog start [s] | event NAME [s] | proc | crit | shots | community | stop | mark TEXT | export | clear | status") end -- command syntax, same in both languages
 end
 
 SLASH_ZENIALLOG1 = "/zlog"

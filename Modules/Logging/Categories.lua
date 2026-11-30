@@ -208,6 +208,12 @@ local function onCombatEvent(_, event, ...)
         local shape = auraShape(info)
         record.aura = shape
         Log.Write("combat", "PROC_EVENT", event, ft, nil, (...), shape)
+    elseif event:find("^CHAT_MSG_COMBAT_") then
+        -- The text carries player names: event name and argument count only.
+        R.WriteBare("combat", "PROC_EVENT", select("#", ...), event)
+    elseif event == "UNIT_SPELLCAST_SENT" then
+        -- Argument 2 is the target name; it is not recorded.
+        Log.Write("combat", "PROC_EVENT", event, ft, extra, unit, nil, select(3, ...))
     else
         Log.Write("combat", "PROC_EVENT", event, ft, extra, ...)
     end
@@ -346,7 +352,11 @@ function Log.CombatSummary()
     local rec = NS.LogStore.Recording()
     if not rec then lastSummary = nil; return nil end
     if combatOn then return nil end
-    if lastSummary then return lastSummary end
+    -- Only the summary of the current recording counts; a replaced combat recording leaves a stale one behind.
+    if lastSummary then
+        if rec.summary == lastSummary then return lastSummary end
+        return nil
+    end
     local stored = rec.summary
     if type(stored) == "table" and type(stored.swings) == "number" then return stored end
     return nil

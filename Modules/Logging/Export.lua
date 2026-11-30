@@ -8,6 +8,7 @@ local T, K, tr, A = NS.Theme, NS.Kit, NS.Text, NS.Adapter
 X.FORMAT = 1
 X.MAX_ENTRIES = 300      -- recording lines in the copy text; the rest stays in the file
 X.MAX_ERROR_STACK = 700
+X.MAX_BYTES = 65536      -- whole copy text; the rest stays in the file
 
 local function enc(value) return NS.LogStore.Encode(value) end
 
@@ -52,7 +53,9 @@ local function errors(lines)
         local stack = entry.stack or ""
         if #stack > X.MAX_ERROR_STACK then stack = NS.Logic.TrimUTF8(stack, X.MAX_ERROR_STACK) .. "…" end
         if stack ~= "" then lines[#lines + 1] = "  " .. stack:gsub("\n", "\n  ") end
-        if (entry.locals or "") ~= "" then lines[#lines + 1] = "  locals: " .. entry.locals end
+        local locals = type(entry.locals) == "string" and entry.locals or ""
+        if #locals > NS.LogErrors.MAX_LOCALS then locals = NS.Logic.TrimUTF8(locals, NS.LogErrors.MAX_LOCALS) .. "…" end
+        if locals ~= "" then lines[#lines + 1] = "  locals: " .. locals end
     end
 end
 
@@ -90,7 +93,12 @@ function X.Text(scope)
         performance(lines)
         recording(lines)
     end
-    return table.concat(lines, "\n")
+    local text = table.concat(lines, "\n")
+    if #text > X.MAX_BYTES then
+        local notice = "\n" .. tr("(Rest nur in der Datei)", "(Rest only in the file)")
+        text = NS.Logic.TrimUTF8(text, X.MAX_BYTES - #notice) .. notice
+    end
+    return text
 end
 
 ----------------------------------------------------------------------

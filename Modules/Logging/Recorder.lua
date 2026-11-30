@@ -28,6 +28,7 @@ end
 
 local function register(def, core)
     if type(def) ~= "table" or type(def.id) ~= "string" or def.id == "" then return false end
+    if not core and defs[def.id] and defs[def.id].core then return false end
     defs[def.id] = {id = def.id, title = def.title, owner = def.owner, core = core,
         onStart = type(def.onStart) == "function" and def.onStart or nil,
         onStop = type(def.onStop) == "function" and def.onStop or nil}
@@ -83,7 +84,7 @@ end
 
 function Log.Mark(text)
     if not running then return false end
-    if not A.Public(text) then text = "<secret>" end
+    if (type(text) ~= "string" and type(text) ~= "number") or not A.Public(text) then return false end
     text = tostring(text):sub(1, MAX_MARK)
     return NS.LogStore.Note("MARK", text)
 end
@@ -104,7 +105,8 @@ local function letters(index)
 end
 
 function Log.Pseudonym(kind, value)
-    if not A.Public(value) or not A.Public(kind) then return "Konto ?" end
+    if (type(value) ~= "string" and type(value) ~= "number") or value ~= value or not A.Public(value)
+        or (type(kind) ~= "string" and type(kind) ~= "number") or not A.Public(kind) then return "?" end
     kind = tostring(kind)
     local set = pseudonyms[kind]
     if not set then set = {count = 0, map = {}}; pseudonyms[kind] = set end
@@ -173,9 +175,10 @@ local function onCaptureEvent(_, event, ...)
     if eventFilter and event ~= eventFilter then return end
     Log.Write("events", event, ...)
     if event == "COMBAT_LOG_EVENT_UNFILTERED" and type(CombatLogGetCurrentEventInfo) == "function" then
-        local values = {pcall(CombatLogGetCurrentEventInfo)}
-        local ok = table.remove(values, 1)
-        if ok then Log.Write("events", "COMBAT_LOG_CURRENT_EVENT_INFO", unpack(values)) end
+        local function forward(ok, ...)
+            if ok then Log.Write("events", "COMBAT_LOG_CURRENT_EVENT_INFO", ...) end
+        end
+        forward(pcall(CombatLogGetCurrentEventInfo))
     end
 end
 
@@ -224,6 +227,13 @@ function Log.Start(opts)
     if (running or NS.LogStore.Recording()) and opts.replace ~= true then return false, "running" end
 
     local seconds = math.max(1, math.min(MAX_SECONDS, math.floor(tonumber(opts.seconds) or DEFAULT_SECONDS)))
+    -- Check the event on a scratch frame first, so a failed replace leaves the old recording intact.
+    if seen.events and filter and type(CreateFrame) == "function" then
+        local probe = CreateFrame("Frame")
+        local good = registerChecked(probe, filter)
+        pcall(probe.UnregisterAllEvents, probe)
+        if not good then return false, "bad_event" end
+    end
     if running then Log.Stop("replaced") end
 
     eventFilter = seen.events and filter or nil
@@ -287,9 +297,13 @@ local function status()
 end
 
 local function begin(opts)
+    if Log.Running() then
+        say(NS.Text("Aufnahme läuft – erst /zlog stop", "Recording running – /zlog stop first"))
+        return false
+    end
+    opts.replace = true
     local ok, reason = Log.Start(opts)
     if ok then say("Aufnahme läuft")
-    elseif reason == "running" then say("Eine Aufnahme läuft oder ist gespeichert. Mit /zlog clear verwerfen.")
     elseif reason == "bad_event" then say("Ungültiger Eventname")
     else say("Keine passende Kategorie") end
     return ok

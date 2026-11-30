@@ -900,6 +900,15 @@ U.AddPage({id = "graphics", group = GROUP_TOOLS, fixed = true, title = {"Grafik"
         {title = {"Meine früheren Grafikwerte", "My previous graphics values"}, keywords = "backup zurück restore"},
     }})
 
+U.AddPage({id = "logging", group = GROUP_TOOLS, fixed = true, title = {"Logging", "Logging"}, icon = "warning",
+    desc = {"Fehler und Leistung aller Addons ansehen, Probleme aufnehmen und das Log verschicken.", "See errors and performance of all addons, record problems and send the log."},
+    keywords = "fehler error lua bugsack log protokoll leistung cpu speicher memory netzwerk taint aufnahme",
+    search = {
+        {title = {"Fehler anzeigen und kopieren", "Show and copy errors"}, keywords = "bugsack lua error fehlerliste"},
+        {title = {"Aufnahme starten", "Start a recording"}, keywords = "log protokoll kampf netzwerk taint support"},
+        {title = {"Leistung und Speicher der Addons", "Addon performance and memory"}, keywords = "cpu memory ruckeln lag leck leak"},
+    }})
+
 ----------------------------------------------------------------------
 -- Advanced
 ----------------------------------------------------------------------

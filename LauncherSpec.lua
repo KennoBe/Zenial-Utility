@@ -13,4 +13,6 @@ ns.LauncherSpec = {
         slash("")
     end,
     openWizard = function() slash("config") end,
+    -- Number of errors caught this session, shown on the shared minimap icon.
+    minimapBadge = function() return ns.LogErrors and ns.LogErrors.Count() or 0, "danger" end,
 }

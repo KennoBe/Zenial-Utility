@@ -32,6 +32,7 @@ App:AddModule(NS.QuestItems)
 App:AddModule(NS.Tooltips)
 App:AddModule(NS.Comfort)
 App:AddModule(NS.LootFeed)
+App:AddModule(NS.FlightTimer)
 App:AddModule(NS.LootRoll)
 App:AddModule(NS.ActionRanks)
 

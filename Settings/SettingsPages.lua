@@ -856,6 +856,18 @@ U.AddPage({id = "map", group = GROUP_SETTINGS, title = {"Karte & Navigation", "M
         section("reveal", {"Karte aufdecken", "Reveal map"}, {"Nur die Anzeige ändert sich. Erkundung, Erfahrung und Erfolge bleiben unberührt. Auch im Filtermenü der Weltkarte umschaltbar.", "Only the display changes. Exploration, experience and achievements stay untouched. Can also be toggled in the world map's filter menu."}, "aufdecken reveal unerkundet unexplored fog nebel"),
         choice("mapReveal", {"Unerkundete Gebiete", "Unexplored areas"}, {{"off", {"Nicht aufdecken", "Do not reveal"}}, {"soft", {"Halbtransparent aufdecken", "Reveal translucent"}}, {"full", {"Voll aufdecken", "Reveal fully"}}}, {keywords = "aufdecken reveal"}),
         slider("revealAlpha", {"Deckkraft der aufgedeckten Gebiete", "Opacity of revealed areas"}, .2, 1, .05, {parent = function() return db().mapReveal == "soft" end, format = percent}),
+        section("flight", {"Flugzeit", "Flight time"}, {"Zeigt während eines Flugs mit dem Flugmeister die Restzeit und das Ziel an.", "Shows the time left and the destination during a flight with a flight master."}, "flug flugmeister flugpunkt flight taxi restzeit eta"),
+        toggle("flightTimer", {"Flug-Anzeige", "Flight timer"}, {"Die Zeit wird beim ersten Flug einer Strecke geschätzt und danach aus dem letzten Flug übernommen.", "The time is estimated on the first flight of a route and taken from the last flight after that."}, {keywords = "flug flight timer restzeit zeit time greif gryphon wyvern"}),
+        slider("flightScale", {"Größe", "Size"}, .6, 1.6, .05, {parent = "flightTimer", format = scaleText, keywords = "skalierung scale größe size"}),
+        buttons({
+            {text = {"Position ändern", "Change position"}, width = 170, tip = {"Anzeige ziehen, danach erneut klicken.", "Drag the display, then click again."}, action = function(v)
+                local F = NS.FlightTimer
+                if not db().flightTimer then v:SetMessage(tr("Erst die Flug-Anzeige einschalten.", "Turn on the flight timer first.")); return end
+                F.SetMoving(not F.moving)
+                v:SetMessage(F.moving and tr("Anzeige an die gewünschte Stelle ziehen, dann erneut auf „Position ändern“ klicken.", "Drag the display where you want it, then click “Change position” again.") or tr("Position gespeichert.", "Position saved."))
+            end},
+            {text = {"Position zurücksetzen", "Reset position"}, width = 190, action = function(v) NS.FlightTimer.ResetPosition(); v:SetMessage(tr("Position zurückgesetzt.", "Position reset.")) end},
+        }, {indent = true}),
         section("waypoints", {"Wegpunkte", "Waypoints"}, nil, "wegpunkt waypoint koordinaten coordinates"),
         toggle("waypoints", {"Wegpunkte per Befehl", "Waypoints by command"}, {"/zway 45.2 67.8 setzt einen Wegpunkt in deinem Gebiet, /zway clear entfernt ihn. Koordinaten zeigt die Weltkarte selbst.", "/zway 45.2 67.8 sets a waypoint in your zone, /zway clear removes it. The world map shows coordinates itself."}, {keywords = "zway wegpunkt waypoint pin"}),
     }})

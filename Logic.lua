@@ -88,6 +88,8 @@ L.Defaults = {
     lootFeedScale = 1,
     lootFeedQuality = false,
     lootFeedTooltip = false,
+    flightTimer = false, -- bar with the remaining time of a flight-master flight
+    flightScale = 1,
     lootGreed = false,
     skipGossip = false,
     declineDuels = false,
@@ -123,6 +125,7 @@ L.Bounds = {
     bagSlots = {1, 20},
     lootFeedTime = {2, 5},
     lootFeedScale = {.6, 1.6},
+    flightScale = {.6, 1.6},
     lootRollScale = {.6, 1.6},
     ammoThreshold = {10, 5000},
     infoScale = {.6, 1.6},
@@ -147,7 +150,7 @@ local CHOICES = {
 }
 -- Account data that belongs to no profile and is kept as it is.
 local EXTRA = {"setup", "cvarBackup", "pendingRevert", "imported", "macroInputs", "macroSets", "played", "rollWindow",
-    "profiles", "charProfiles", "characters", "charData", "sellStats", "bagPosition", "lootFeedPosition", "lootRollPosition", "layoutLibrary",
+    "profiles", "charProfiles", "characters", "charData", "sellStats", "bagPosition", "lootFeedPosition", "flightPosition", "flightTimes", "flightActive", "lootRollPosition", "layoutLibrary",
     "settingsWindow", "realms"}
 L.DataVersion = 4
 

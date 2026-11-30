@@ -4,7 +4,7 @@
 ## Notes-deDE: Makro-Browser, versteckte Grafikeinstellungen, Karte aufdecken, Layout-Bibliothek und kleine Alltagshelfer für WoW Forever
 ## Author: ZENIAL
 ## Version: 1.5.0-beta.1
-## SavedVariables: ZenialUtilityDB, ZenialMinimapDB
+## SavedVariables: ZenialUtilityDB, ZenialMinimapDB, ZenialUtilityLog
 ## OptionalDeps: Questie, QuestieDB, RXPGuides, Bagnon, Baganator, ZenialUI
 ## IconTexture: Interface\AddOns\ZenialUtility\Media\Icon.tga
 ## X-License: All Rights Reserved
@@ -57,6 +57,7 @@ Modules\QuestItems\Scan.lua
 Modules\QuestItems\Marks.lua
 Modules\QuestItems\Tooltip.lua
 Modules\QuestItems\Window.lua
+Modules\Logging\Store.lua
 ConfigWizard.lua
 Settings\SettingsSearch.lua
 Settings\SettingsControls.lua

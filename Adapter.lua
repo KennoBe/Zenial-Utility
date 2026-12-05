@@ -116,6 +116,29 @@ function A.PlayerClass()
     return type(classFile) == "string" and classFile or "GENERAL"
 end
 
+function A.PlayerLevel()
+    return tonumber(A.Call(UnitLevel, "player")) or 0
+end
+
+-- Language-independent race token (second UnitRace result), nil when unreadable.
+function A.PlayerRace()
+    local _, race = A.Call(UnitRace, "player")
+    return type(race) == "string" and race or nil
+end
+
+function A.RaceName()
+    local name = A.Call(UnitRace, "player")
+    return type(name) == "string" and name or nil
+end
+
+-- Points spent in a talent tree (1-based tab index); nil when the client has no such function.
+function A.TalentPoints(tab)
+    if type(GetTalentTabInfo) ~= "function" then return nil end
+    local name, _, points = A.Call(GetTalentTabInfo, tab)
+    if type(name) == "table" then points = name.pointsSpent end
+    return tonumber(points)
+end
+
 -- One event frame per module. Events are registered only while the module is on,
 -- so a switched-off feature costs nothing. An event the client does not know is skipped.
 function A.Listener(handlers, units)

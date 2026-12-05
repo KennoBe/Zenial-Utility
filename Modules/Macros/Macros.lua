@@ -23,6 +23,30 @@ M.Classes = {
 }
 M.ClassOrder = {"GENERAL", "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID"}
 
+M.Tags = {
+    LEVELING = {"Leveln", "Leveling"}, PVE = {"PvE", "PvE"}, PVP = {"PvP", "PvP"}, BURST = {"Burst", "Burst"},
+    DEFENSIVE = {"Defensiv", "Defensive"}, OPENER = {"Eröffnung", "Opener"}, ADVANCED = {"Fortgeschritten", "Advanced"},
+}
+M.TagOrder = {"LEVELING", "PVE", "PVP", "BURST", "DEFENSIVE", "OPENER", "ADVANCED"}
+
+-- Spec keys come from NS.MacroSpecs (talent tree order of the client); these are only their names.
+M.SpecNames = {
+    WARRIOR = {ARMS = {"Waffen", "Arms"}, FURY = {"Furor", "Fury"}, PROTECTION = {"Schutz", "Protection"}},
+    PALADIN = {HOLY = {"Heilig", "Holy"}, PROTECTION = {"Schutz", "Protection"}, RETRIBUTION = {"Vergeltung", "Retribution"}},
+    HUNTER = {BEASTMASTERY = {"Tierherrschaft", "Beast Mastery"}, MARKSMANSHIP = {"Treffsicherheit", "Marksmanship"}, SURVIVAL = {"Überleben", "Survival"}},
+    ROGUE = {ASSASSINATION = {"Meucheln", "Assassination"}, COMBAT = {"Kampf", "Combat"}, SUBTLETY = {"Täuschung", "Subtlety"}},
+    PRIEST = {DISCIPLINE = {"Disziplin", "Discipline"}, HOLY = {"Heilig", "Holy"}, SHADOW = {"Schatten", "Shadow"}},
+    SHAMAN = {ELEMENTAL = {"Elementar", "Elemental"}, ENHANCEMENT = {"Verstärkung", "Enhancement"}, RESTORATION = {"Wiederherstellung", "Restoration"}},
+    MAGE = {ARCANE = {"Arkan", "Arcane"}, FIRE = {"Feuer", "Fire"}, FROST = {"Frost", "Frost"}},
+    WARLOCK = {AFFLICTION = {"Gebrechen", "Affliction"}, DEMONOLOGY = {"Dämonologie", "Demonology"}, DESTRUCTION = {"Zerstörung", "Destruction"}},
+    DRUID = {BALANCE = {"Gleichgewicht", "Balance"}, FERAL = {"Wilder Kampf", "Feral Combat"}, RESTORATION = {"Wiederherstellung", "Restoration"}},
+}
+local GEAR = {
+    SHIELD = {"Schild", "Shield"}, ONEHAND = {"Einhandwaffe", "One-handed weapon"}, TWOHAND = {"Zweihandwaffe", "Two-handed weapon"},
+    DUALWIELD = {"Zwei Waffen", "Dual wield"}, RANGED = {"Fernkampfwaffe", "Ranged weapon"}, WAND = {"Zauberstab", "Wand"},
+    TRINKET = {"Schmuckstück", "Trinket"}, EQUIPSET = {"Ausrüstungsset", "Equipment set"},
+}
+
 -- Things only the player can name: their own items and equipment sets.
 M.Inputs = {
     NAME_DES_HEILTRANKS = {"Heiltrank", "Healing potion"}, NAME_DES_MANATRANKS = {"Manatrank", "Mana potion"},
@@ -40,6 +64,27 @@ local function pick(pair) return tr(pair[1], pair[2]) end
 function M.CategoryName(key) return M.Categories[key] and pick(M.Categories[key]) or key end
 function M.ClassName(key) return M.Classes[key] and pick(M.Classes[key]) or key end
 function M.InputName(key) return M.Inputs[key] and pick(M.Inputs[key]) or key end
+function M.TagName(key) return M.Tags[key] and pick(M.Tags[key]) or key end
+function M.SpecName(class, key)
+    local names = M.SpecNames[class]
+    return names and names[key] and pick(names[key]) or key
+end
+
+-- Spec keys of a class in talent tree order; empty for GENERAL and unknown classes.
+function M.SpecList(class)
+    local list = NS.MacroSpecs and NS.MacroSpecs[class]
+    return type(list) == "table" and list or {}
+end
+
+-- The tree with the most talent points spent, or nil without points or data.
+function M.PlayerSpec()
+    local best, bestPoints = nil, 0
+    for index, key in ipairs(M.SpecList(A.PlayerClass())) do
+        local points = A.TalentPoints(index)
+        if points and points > bestPoints then best, bestPoints = key, points end
+    end
+    return best
+end
 function M.Name(entry) return tr(entry.nameDE, entry.nameEN) end
 function M.Description(entry) return tr(entry.descDE, entry.descEN) end
 function M.Note(entry) return entry.noteDE and tr(entry.noteDE, entry.noteEN) or "" end
@@ -107,20 +152,74 @@ function M.Knowledge(entry)
     return "partial", missing
 end
 
+-- true, or false plus the first reason this macro cannot be used by this character.
+function M.Available(entry)
+    if entry.race and A.PlayerRace() ~= entry.race then return false, {kind = "race", value = entry.race} end
+    if entry.lvl and A.PlayerLevel() < entry.lvl then return false, {kind = "level", value = entry.lvl} end
+    for _, talent in ipairs(entry.talents or {}) do
+        if not A.SpellKnown(talent) then return false, {kind = "talent", value = talent} end
+    end
+    local knowledge, missing = M.Knowledge(entry)
+    if knowledge == "unknown" then return false, {kind = "spell", value = missing[1]} end
+    return true
+end
+
+local function hasValue(list, value)
+    for _, item in ipairs(list) do
+        if item == value then return true end
+    end
+    return false
+end
+
 function M.Filter(query)
     query = query or {}
     local out = {}
     local text = (query.text or ""):lower()
+    local spec = query.spec ~= "ALL" and query.spec or nil
+    local tag = query.tag ~= "ALL" and query.tag or nil
+    local anyClass = not query.class or query.class == "ALL"
     for _, entry in ipairs(NS.MacroData) do
-        local keep = (not query.class or query.class == "ALL" or entry.class == query.class)
+        local keep = (anyClass or entry.class == query.class)
             and (not query.cat or query.cat == "ALL" or entry.cat == query.cat)
+        if keep and spec and not anyClass and entry.spec and #entry.spec > 0 then keep = hasValue(entry.spec, spec) end
+        if keep and tag then keep = hasValue(entry.tags or {}, tag) end
         if keep and text ~= "" then
             keep = M.Name(entry):lower():find(text, 1, true) ~= nil or M.Description(entry):lower():find(text, 1, true) ~= nil
+                or M.ShortName(entry):lower():find(text, 1, true) ~= nil
         end
-        if keep and query.knownOnly then keep = M.Knowledge(entry) ~= "unknown" end
+        if keep and query.knownOnly then keep = M.Available(entry) end
         if keep then out[#out + 1] = entry end
     end
     return out
+end
+
+-- One readable line for the detail view, built from the fields that are set.
+function M.MetaLine(entry)
+    local parts = {}
+    if entry.spec and #entry.spec > 0 then
+        local names = {}
+        for _, key in ipairs(entry.spec) do names[#names + 1] = M.SpecName(entry.class, key) end
+        parts[#parts + 1] = table.concat(names, "/")
+    end
+    if entry.lvl then parts[#parts + 1] = string.format(tr("ab Stufe %d", "from level %d"), entry.lvl) end
+    if entry.tags and #entry.tags > 0 then
+        local names = {}
+        for _, key in ipairs(entry.tags) do names[#names + 1] = M.TagName(key) end
+        parts[#parts + 1] = table.concat(names, ", ")
+    end
+    if entry.presses and entry.presses >= 2 then
+        parts[#parts + 1] = string.format(tr("%d Tastendrücke", "%d key presses"), entry.presses)
+    end
+    if entry.gear and #entry.gear > 0 then
+        local names = {}
+        for _, key in ipairs(entry.gear) do names[#names + 1] = GEAR[key] and pick(GEAR[key]) or key end
+        parts[#parts + 1] = table.concat(names, ", ")
+    end
+    if entry.race then
+        local name = entry.race == A.PlayerRace() and A.RaceName() or entry.race
+        parts[#parts + 1] = string.format(tr("nur %s", "only %s"), name)
+    end
+    return table.concat(parts, " · ")
 end
 
 function M.Slots()

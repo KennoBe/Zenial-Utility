@@ -150,7 +150,7 @@ local CHOICES = {
     hideTracking = VISIBILITY, hideZoneText = VISIBILITY,
 }
 -- Account data that belongs to no profile and is kept as it is.
-local EXTRA = {"setup", "cvarBackup", "pendingRevert", "imported", "macroInputs", "macroSets", "played", "rollWindow",
+local EXTRA = {"setup", "cvarBackup", "pendingRevert", "imported", "macroInputs", "macroBurst", "macroSets", "played", "rollWindow",
     "profiles", "charProfiles", "characters", "charData", "sellStats", "bagPosition", "lootFeedPosition", "flightPosition", "flightTimes", "flightActive", "lootRollPosition", "layoutLibrary",
     "settingsWindow", "realms"}
 L.DataVersion = 4

@@ -19,7 +19,9 @@ ThemeKit.lua
 Form.lua
 Window.lua
 Modules\Macros\MacroData.lua
+Modules\Macros\MacroBurstData.lua
 Modules\Macros\Macros.lua
+Modules\Macros\MacroBurst.lua
 Modules\Graphics\GraphicsCatalog.lua
 Modules\Graphics\Graphics.lua
 Modules\Map\RevealData.lua

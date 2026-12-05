@@ -19,9 +19,11 @@ local function missingText(missing)
 end
 
 function U.fixed.macros(v, page)
-    local state = {class = A.PlayerClass(), cat = "ALL", text = "", knownOnly = false, offset = 0, scope = "account", tab = "browse"}
+    local state = {class = A.PlayerClass(), cat = "ALL", spec = "ALL", tag = "ALL", text = "", knownOnly = false, offset = 0, scope = "account", tab = "browse"}
     v.macroState = state
     if not M.Classes[state.class] then state.class = "ALL" end
+    -- The own specialization is preselected together with the own class.
+    if state.class ~= "ALL" then state.spec = M.PlayerSpec() or "ALL" end
 
     -- Two views: the collection and carrying character macros over to alts.
     local browse = CreateFrame("Frame", nil, page)
@@ -31,19 +33,26 @@ function U.fixed.macros(v, page)
     transfer:SetPoint("TOPLEFT", 0, -34)
     transfer:SetPoint("BOTTOMRIGHT", 0, 0)
     transfer:Hide()
+    local burst = CreateFrame("Frame", nil, page)
+    burst:SetPoint("TOPLEFT", 0, -34)
+    burst:SetPoint("BOTTOMRIGHT", 0, 0)
+    burst:Hide()
     v.macroTabs = {}
     local function showTab(tab)
         state.tab = tab
         browse:SetShown(tab == "browse")
         transfer:SetShown(tab == "transfer")
+        burst:SetShown(tab == "burst")
         for key, button in pairs(v.macroTabs) do T.SetSelected(button, key == tab) end
         v:SetMessage("")
-        if tab == "transfer" then v:RenderMacroSets() else v:RenderMacros() end
+        if tab == "transfer" then v:RenderMacroSets() elseif tab == "burst" then v:RenderBurst() else v:RenderMacros() end
     end
     v.macroTabs.browse = T.Button(page, tr("Makrosammlung", "Macro collection"), 190, 26, function() showTab("browse") end, "secondary")
     v.macroTabs.browse:SetPoint("TOPLEFT", 0, 0)
     v.macroTabs.transfer = T.Button(page, tr("Charakter-Makros übertragen", "Carry over character macros"), 250, 26, function() showTab("transfer") end, "secondary")
     v.macroTabs.transfer:SetPoint("TOPLEFT", 196, 0)
+    v.macroTabs.burst = T.Button(page, tr("Burst-Makro", "Burst macro"), 140, 26, function() showTab("burst") end, "secondary")
+    v.macroTabs.burst:SetPoint("TOPLEFT", 452, 0)
     T.SetSelected(v.macroTabs.browse, true)
     v.ShowMacroTab = function(_, tab) showTab(tab) end
     local outer = page
@@ -55,19 +64,38 @@ function U.fixed.macros(v, page)
     local categories = {{"ALL", tr("Alle Kategorien", "All categories")}}
     for _, key in ipairs(M.CategoryOrder) do categories[#categories + 1] = {key, M.CategoryName(key)} end
     -- The filters are free-standing fields of the shared Form; a choice shows the list again.
-    local function filter(key, x, width, options, field)
+    local function filter(key, x, width, options, field, after)
         local box = Form.Dropdown(page, {width = width, options = options,
             get = function() return state[field] end,
-            set = function(value) state[field] = value; state.offset = 0; v:RenderMacros() end})
+            set = function(value)
+                state[field] = value; state.offset = 0
+                if after then after() end
+                v:RenderMacros()
+            end})
         box:SetPoint("TOPLEFT", page, "TOPLEFT", x, 0)
         v.controls[key] = box
         v:AddUpdate(function() box:Refresh() end)
     end
-    filter("macroClass", 0, 150, classes, "class")
-    filter("macroCategory", 156, 170, categories, "cat")
-    local search = Form.Edit(page, {width = 190, live = true, maxLetters = 120, placeholder = tr("Makro suchen …", "Search macros …"),
+    local specs = function()
+        local list = {{"ALL", tr("Alle Spezialisierungen", "All specializations")}}
+        if state.class ~= "ALL" then
+            for _, key in ipairs(M.SpecList(state.class)) do list[#list + 1] = {key, M.SpecName(state.class, key)} end
+        end
+        return list
+    end
+    local tags = {{"ALL", tr("Alle Spielstile", "All play styles")}}
+    for _, key in ipairs(M.TagOrder) do tags[#tags + 1] = {key, M.TagName(key)} end
+    -- One row of five fields, 0..674 of the 690 wide page: class 110, category 130, specialization 150, play style 120, search 140, 6 apart.
+    filter("macroClass", 0, 110, classes, "class", function()
+        state.spec = "ALL"
+        v.controls.macroSpec:Refresh()
+    end)
+    filter("macroCategory", 116, 130, categories, "cat")
+    filter("macroSpec", 252, 150, specs, "spec")
+    filter("macroTag", 408, 120, tags, "tag")
+    local search = Form.Edit(page, {width = 140, live = true, maxLetters = 120, placeholder = tr("Makro suchen …", "Search macros …"),
         set = function(value) state.text = value; state.offset = 0; v:RenderMacros() end})
-    search:SetPoint("TOPLEFT", page, "TOPLEFT", 334, 0)
+    search:SetPoint("TOPLEFT", page, "TOPLEFT", 534, 0)
     v.macroSearch = search
 
     local known = CreateFrame("CheckButton", nil, page, "UICheckButtonTemplate")
@@ -76,7 +104,7 @@ function U.fixed.macros(v, page)
     T.StyleCheckbox(known)
     known:SetScript("OnClick", function(self) state.knownOnly = self:GetChecked() == true; state.offset = 0; v:RenderMacros() end)
     v.macroKnown = known
-    local knownLabel = T.Text(page, tr("Nur Makros mit gelernten Zaubern", "Only macros with learned spells"), "GameFontHighlightSmall", "text")
+    local knownLabel = T.Text(page, tr("Nur verfügbare Makros", "Only available macros"), "GameFontHighlightSmall", "text")
     knownLabel:SetPoint("TOPLEFT", 26, -38)
     v.macroCount = T.Text(page, "", "GameFontHighlightSmall", "muted")
     v.macroCount:SetPoint("TOPRIGHT", 0, -38)
@@ -214,12 +242,23 @@ function U.fixed.macros(v, page)
         icon:SetTexture(entryIcon(entry))
         title:SetText(M.Name(entry))
         local knowledge, missing = M.Knowledge(entry)
-        local status = M.ClassName(entry.class) .. "  ·  " .. M.CategoryName(entry.cat)
-        if knowledge == "unknown" or knowledge == "partial" then
-            status = status .. "\n" .. string.format(tr("Noch nicht gelernt: %s", "Not learned yet: %s"), missingText(missing))
+        local status, lines = M.ClassName(entry.class) .. "  ·  " .. M.CategoryName(entry.cat), 1
+        local metaLine = M.MetaLine(entry)
+        if metaLine ~= "" then status = status .. "\n" .. metaLine; lines = lines + 1 end
+        local available, why = M.Available(entry)
+        local reason
+        if not available and why.kind == "race" then
+            reason = string.format(tr("Nur für %s.", "Only for %s."), M.RaceName(why.value))
+        elseif not available and why.kind == "level" then
+            reason = string.format(tr("Ab Stufe %d.", "From level %d."), why.value)
+        elseif not available and why.kind == "talent" then
+            reason = string.format(tr("Talent fehlt: %s", "Missing talent: %s"), A.SpellName(why.value) or tostring(why.value))
+        elseif knowledge == "unknown" or knowledge == "partial" then
+            reason = string.format(tr("Noch nicht gelernt: %s", "Not learned yet: %s"), missingText(missing))
         end
+        if reason then status = status .. "\n" .. reason; lines = lines + 1 end
         meta:SetText(status)
-        text:SetPoint("TOPLEFT", 14, #missing > 0 and -74 or -60)
+        text:SetPoint("TOPLEFT", 14, -60 - (lines - 1) * 14)
         text:SetText(M.Description(entry))
         note:SetText(M.Note(entry))
         body:SetText(M.Preview(entry, db().macroInputs))
@@ -257,7 +296,8 @@ function U.fixed.macros(v, page)
                 local knowledge = M.Knowledge(entry)
                 T.UpdateRow(row, {selected = state.selected == entry, icon = {file = entryIcon(entry)}})
                 row.title:SetText(M.Name(entry))
-                row.sub:SetText(M.CategoryName(entry.cat))
+                local meta = M.MetaLine(entry)
+                row.sub:SetText(M.CategoryName(entry.cat) .. (meta ~= "" and ("  ·  " .. meta) or ""))
                 T.Tint(row.title, "SetTextColor", knowledge == "unknown" and "disabledText" or "text")
                 if row.zenialRowIcon.SetDesaturated then row.zenialRowIcon:SetDesaturated(knowledge == "unknown") end
                 row:Show()
@@ -326,6 +366,9 @@ function U.fixed.macros(v, page)
         end
         save:SetEnabled(not A.Combat())
     end
-    v:AddUpdate(function() if state.tab == "transfer" then v:RenderMacroSets() else v:RenderMacros() end end)
+    U.MacroBurstPage(v, burst, state)
+    v:AddUpdate(function()
+        if state.tab == "transfer" then v:RenderMacroSets() elseif state.tab == "burst" then v:RenderBurst() else v:RenderMacros() end
+    end)
     page = outer
 end

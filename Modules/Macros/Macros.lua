@@ -46,6 +46,12 @@ local GEAR = {
     DUALWIELD = {"Zwei Waffen", "Dual wield"}, RANGED = {"Fernkampfwaffe", "Ranged weapon"}, WAND = {"Zauberstab", "Wand"},
     TRINKET = {"Schmuckstück", "Trinket"}, EQUIPSET = {"Ausrüstungsset", "Equipment set"},
 }
+-- Race tokens of UnitRace as the game hands them out; both Skyborne races share one entry.
+local RACES = {
+    Human = {"Menschen", "Humans"}, Dwarf = {"Zwerge", "Dwarves"}, NightElf = {"Nachtelfen", "Night Elves"},
+    Gnome = {"Gnome", "Gnomes"}, Orc = {"Orcs", "Orcs"}, Scourge = {"Untote", "Undead"}, Tauren = {"Tauren", "Tauren"},
+    Troll = {"Trolle", "Trolls"}, Skyborne = {"Himmelsgeborene", "Skyborne"},
+}
 
 -- Things only the player can name: their own items and equipment sets.
 M.Inputs = {
@@ -153,6 +159,13 @@ function M.Knowledge(entry)
 end
 
 -- true, or false plus the first reason this macro cannot be used by this character.
+-- The people of a race, for "only …" lines; an unknown token stays as it is.
+function M.RaceName(token)
+    local names = RACES[token]
+    if names then return tr(names[1], names[2]) end
+    return token == A.PlayerRace() and A.RaceName() or tostring(token)
+end
+
 function M.Available(entry)
     if entry.race and A.PlayerRace() ~= entry.race then return false, {kind = "race", value = entry.race} end
     if entry.lvl and A.PlayerLevel() < entry.lvl then return false, {kind = "level", value = entry.lvl} end
@@ -216,8 +229,7 @@ function M.MetaLine(entry)
         parts[#parts + 1] = table.concat(names, ", ")
     end
     if entry.race then
-        local name = entry.race == A.PlayerRace() and A.RaceName() or entry.race
-        parts[#parts + 1] = string.format(tr("nur %s", "only %s"), name)
+        parts[#parts + 1] = string.format(tr("nur %s", "only %s"), M.RaceName(entry.race))
     end
     return table.concat(parts, " · ")
 end

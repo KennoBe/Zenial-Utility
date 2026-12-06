@@ -3,7 +3,7 @@
 ## Notes: Macro browser, hidden graphics settings, map reveal, layout library and small everyday helpers for WoW Forever
 ## Notes-deDE: Makro-Browser, versteckte Grafikeinstellungen, Karte aufdecken, Layout-Bibliothek und kleine Alltagshelfer für WoW Forever
 ## Author: ZENIAL
-## Version: 1.7.0-beta.1
+## Version: 1.7.0
 ## SavedVariables: ZenialUtilityDB, ZenialMinimapDB, ZenialUtilityLog
 ## OptionalDeps: Questie, QuestieDB, RXPGuides, Bagnon, Baganator, ZenialUI
 ## IconTexture: Interface\AddOns\ZenialUtility\Media\Icon.tga

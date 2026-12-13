@@ -44,11 +44,42 @@ local function anyActive(ctx, list)
     return nil
 end
 
-local function allDone(ctx, list)
+-- A repeatable quest that hands the item over each time it is taken: out of the log the copy kept is no use,
+-- taking the quest again brings a new one. Not for the item that starts the quest.
+local function suppliedAgain(ctx, questID, id, starter)
+    local questie = ctx.questie
+    return questie ~= nil and questID ~= starter and questie.supplies ~= nil and questie.repeatable ~= nil
+        and questie.supplies(questID, id) and questie.repeatable(questID) or false
+end
+
+local function doneFor(ctx, questID, id, starter)
+    return ctx.isCompleted(questID) or suppliedAgain(ctx, questID, id, starter)
+end
+
+local function allDone(ctx, list, id, starter)
     for _, questID in ipairs(list) do
-        if not ctx.isCompleted(questID) then return false, questID end
+        if not doneFor(ctx, questID, id, starter) then return false, questID end
     end
     return true
+end
+
+local RESTRICTED = {faction = "otherFaction", race = "otherRace", class = "otherClass"}
+
+-- Every open quest of the item is one the character cannot take: the reason, its quest and a done quest if any.
+local function restrictedAll(ctx, list, id, starter)
+    local questie = ctx.questie
+    if not questie or not questie.restriction then return nil end
+    local why, whyQuest, anyDone
+    for _, questID in ipairs(list) do
+        if doneFor(ctx, questID, id, starter) then
+            anyDone = anyDone or questID
+        else
+            local kind = questie.restriction(questID)
+            if not RESTRICTED[kind] then return nil end
+            if not why then why, whyQuest = RESTRICTED[kind], questID end
+        end
+    end
+    return why, whyQuest, anyDone
 end
 
 local function name(ctx, questID)
@@ -57,7 +88,8 @@ end
 
 local function isActive(ctx) return function(questID) return ctx.active[questID] == true end end
 
--- The learned quest of an item when it is no longer in the log: reason and quest, or nil.
+-- The learned quest of an item when it is no longer in the log: reason and quest, or nil. A link is true or
+-- {own = bool}: seen by this character, or only by another one of the account (then it says nothing of abandoning).
 local function learnedGone(id, ctx)
     local links = ctx.links and ctx.links[id]
     if type(links) ~= "table" then return nil end
@@ -66,12 +98,15 @@ local function learnedGone(id, ctx)
         if type(questID) == "number" and (not lowest or questID < lowest) then lowest = questID end
     end
     if not lowest then return nil end
-    return ctx.isCompleted(lowest) and "done" or "abandoned", lowest
+    if ctx.isCompleted(lowest) then return "done", lowest end
+    local link = links[lowest]
+    local own = link == true or (type(link) == "table" and link.own == true)
+    return own and "abandoned" or "notInLog", lowest
 end
 
 -- What Questie says about quests that are not in the log but may still come: a follow-up quest of a chain
 -- that is running, a repeatable quest, or (without any quest needing the item) a quest that rewards it.
-local function questieKeeps(id, ctx, related)
+local function questieKeeps(id, ctx, related, starter)
     local questie = ctx.questie
     local active = isActive(ctx)
     for _, questID in ipairs(related or {}) do
@@ -80,7 +115,9 @@ local function questieKeeps(id, ctx, related)
         end
     end
     for _, questID in ipairs(related or {}) do
-        if not active(questID) and questie.repeatable and questie.repeatable(questID) then return "repeatable", questID end
+        if not active(questID) and questie.repeatable and questie.repeatable(questID) and not suppliedAgain(ctx, questID, id, starter) then
+            return "repeatable", questID
+        end
     end
     if (not related or #related == 0) and questie.rewards then
         local rewards = questie.rewards(id)
@@ -91,10 +128,12 @@ end
 
 -- Returns group, reason, questID. Reasons: see M.ReasonText.
 -- item: {item, name, classID, hasUse, questInfo = {isQuestItem, questID, isActive}, tooltipQuests = {questID...}}
--- ctx: {keep = {[itemID]=true}, links = {[itemID]={[questID]=true}}, active = {[questID]=true}, objectiveTexts,
---       specialItems = {[itemID]=questID}, isCompleted(questID), questName(questID),
+-- ctx: {keep = {[itemID]=true}, links = {[itemID]={[questID]=true|{own}}}, active = {[questID]=true}, objectiveTexts,
+--       objectiveItems = {[itemID]=questID}, specialItems = {[itemID]=questID}, isCompleted(questID), isReady(questID),
+--       questName(questID),
 --       questie = nil or {needed = {[itemID]=questID}, known(itemID) -> bool|nil, related(itemID) -> {questID}|nil,
---                         rewards(itemID), available(questID), chain(questID, isActive), repeatable(questID), ready},
+--                         rewards(itemID), available(questID), restriction(questID) -> "faction"|"race"|"class"|nil,
+--                         supplies(questID, itemID), chain(questID, isActive), repeatable(questID), ready},
 --       rxp = nil or {quests(itemID) -> {questID}|nil}}
 function M.Classify(item, ctx)
     local id = item.item
@@ -107,7 +146,7 @@ function M.Classify(item, ctx)
         if ctx.active[starter] or info.isActive then return M.KEEP, "starterActive", starter end
         if ctx.isCompleted(starter) then
             if questie then
-                local reason, questID = questieKeeps(id, ctx, questie.related and questie.related(id))
+                local reason, questID = questieKeeps(id, ctx, questie.related and questie.related(id), starter)
                 if reason then return M.KEEP, reason, questID end
             end
             return M.SAFE, "done", starter
@@ -119,6 +158,9 @@ function M.Classify(item, ctx)
         local owner = ctx.specialItems[id]
         return M.KEEP, "special", type(owner) == "number" and owner or nil
     end
+    -- The log names the item of an objective by its ID: no name match needed.
+    local wanted = ctx.objectiveItems and ctx.objectiveItems[id]
+    if wanted then return M.KEEP, "objectiveID", wanted end
     local tipped = anyActive(ctx, item.tooltipQuests)
     if tipped then return M.KEEP, "tooltip", tipped end
     if M.NameInObjectives(item.name, ctx.objectiveTexts) then
@@ -153,17 +195,20 @@ function M.Classify(item, ctx)
         if lowest then return M.KEEP, "learned", lowest end
     end
     if questie then
-        local reason, questID = questieKeeps(id, ctx, related)
+        local reason, questID = questieKeeps(id, ctx, related, starter)
         if reason then return M.KEEP, reason, questID end
     end
 
     local gone, goneQuest = learnedGone(id, ctx)
     if questie and type(related) == "table" and #related > 0 then
-        local done, pending = allDone(ctx, related)
+        local done, pending = allDone(ctx, related, id, starter)
         -- Safe only once Questie's whole item index is built.
         if done and questie.ready ~= false then return M.SAFE, "done", related[1] end
         if gone then return M.LOOSE, gone, goneQuest end
         if done then return M.LOOSE, "done", related[1] end
+        local why, whyQuest, anyDone = restrictedAll(ctx, related, id, starter)
+        if anyDone then return M.LOOSE, "done", anyDone end
+        if why then return M.LOOSE, why, whyQuest end
         return M.LOOSE, "notInLog", pending
     end
     -- RestedXP and learned links only explain; they never make an item safe.
@@ -190,6 +235,7 @@ function M.Learn(item, ctx)
     local info = item.questInfo
     if type(info) == "table" then add(info.questID) end
     add(ctx.specialItems and ctx.specialItems[id])
+    add(ctx.objectiveItems and ctx.objectiveItems[id])
     for _, questID in ipairs(item.tooltipQuests or {}) do add(questID) end
     for questID, texts in pairs(ctx.objectives or {}) do
         if M.NameInObjectives(item.name, texts) then add(questID) end
@@ -217,19 +263,27 @@ function M.RisenItems(before, after)
     return out
 end
 
-M.MAX_LINKS = 300
+M.MAX_LINKS = 2000
 
--- Keeps the stored links small: past the cap, items no longer owned lose their links first.
-function M.PruneLinks(links, owned, cap)
+-- Keeps the account's links small: past the cap, the items whose newest link is oldest go first.
+-- links: {[itemID] = {[questID] = {t = time, ...}}}
+function M.PruneLinks(links, cap)
     cap = cap or M.MAX_LINKS
-    local count = 0
-    for _ in pairs(links) do count = count + 1 end
-    if count <= cap then return count end
-    for id in pairs(links) do
-        if count <= cap then break end
-        if not owned[id] then links[id] = nil; count = count - 1 end
+    local items = {}
+    for id, quests in pairs(links) do
+        local newest = 0
+        if type(quests) == "table" then
+            for _, link in pairs(quests) do
+                local t = type(link) == "table" and tonumber(link.t) or 0
+                if t > newest then newest = t end
+            end
+        end
+        items[#items + 1] = {id = id, t = newest}
     end
-    return count
+    if #items <= cap then return #items end
+    table.sort(items, function(a, b) if a.t ~= b.t then return a.t < b.t end return a.id < b.id end)
+    for index = 1, #items - cap do links[items[index].id] = nil end
+    return cap
 end
 
 -- The short reason shown in a row.
@@ -246,6 +300,12 @@ function M.ReasonText(reason, questID, ctx)
         return with("Quest nicht im Log: %s", "Quest not in log: %s", "Quest nicht im Log", "Quest not in log")
     elseif reason == "followUp" then
         return with("Für Folgequest: %s", "For follow-up quest: %s", "Für Folgequest", "For follow-up quest")
+    elseif reason == "otherFaction" then
+        return tr("Quest für andere Fraktion", "Quest for the other faction")
+    elseif reason == "otherRace" then
+        return tr("Quest für andere Völker", "Quest for other races")
+    elseif reason == "otherClass" then
+        return tr("Quest für andere Klassen", "Quest for other classes")
     end
     return tr("Quest nicht im Log", "Quest not in log")
 end
@@ -256,6 +316,7 @@ local KEEP_LINES = {
     questie = {"Für Quest: %s", "For quest: %s"}, rxp = {"Für Quest: %s", "For quest: %s"},
     learned = {"Für Quest: %s", "For quest: %s"}, tooltip = {"Für Quest: %s", "For quest: %s"},
     special = {"Für Quest: %s", "For quest: %s"}, objective = {"Für Quest: %s", "For quest: %s"},
+    objectiveID = {"Für Quest: %s", "For quest: %s"},
     followUp = {"Für Folgequest: %s", "For follow-up quest: %s"},
     repeatable = {"Für wiederholbare Quest: %s", "For repeatable quest: %s"},
     reward = {"Belohnung aus: %s", "Reward from: %s"},
@@ -266,8 +327,12 @@ function M.TooltipLines(group, reason, questID, ctx)
         if reason == "list" then return {tr("Auf der Behalten-Liste", "On the keep list")} end
         local text = KEEP_LINES[reason]
         local quest = text and name(ctx, questID)
-        if quest then return {string.format(tr(text[1], text[2]), quest)} end
-        return {}
+        if not quest then return {} end
+        -- Every objective met: only the hand-in is left.
+        if reason == "objectiveID" and ctx.isReady and ctx.isReady(questID) then
+            return {string.format(tr("Für Quest: %s (bereit zur Abgabe)", "For quest: %s (ready to turn in)"), quest)}
+        end
+        return {string.format(tr(text[1], text[2]), quest)}
     end
     return {tr("Nicht mehr benötigt", "No longer needed"), M.ReasonText(reason, questID, ctx)}
 end

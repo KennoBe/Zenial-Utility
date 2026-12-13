@@ -63,10 +63,11 @@ local function tooltipQuests(bag, slot)
     return out
 end
 
--- Quest log: {active, names, objectiveTexts, objectives, specialItems} or nil, "collapsed" when not every quest is listed.
+-- Quest log: {active, names, objectiveTexts, objectives, objectiveItems, specialItems} or nil, "collapsed" when not
+-- every quest is listed. An objective that names its item by ID goes to objectiveItems; only the others are text.
 local function readLog()
     local api = _G.C_QuestLog
-    local log = {active = {}, names = {}, objectiveTexts = {}, objectives = {}, specialItems = {}}
+    local log = {active = {}, names = {}, objectiveTexts = {}, objectives = {}, objectiveItems = {}, specialItems = {}}
     if type(api) ~= "table" then return nil, "collapsed" end
     local shown, total = A.Call(api.GetNumQuestLogEntries)
     local found = 0
@@ -80,9 +81,14 @@ local function readLog()
             local objectives = A.Call(api.GetQuestObjectives, questID)
             log.objectives[questID] = {}
             for _, objective in ipairs(type(objectives) == "table" and objectives or {}) do
-                if type(objective) == "table" and type(objective.text) == "string" then
-                    log.objectiveTexts[#log.objectiveTexts + 1] = objective.text
-                    log.objectives[questID][#log.objectives[questID] + 1] = objective.text
+                if type(objective) == "table" then
+                    local itemID = objective.type == "item" and objective.itemID
+                    if type(itemID) == "number" and A.Public(itemID) and itemID > 0 then
+                        log.objectiveItems[itemID] = log.objectiveItems[itemID] or questID
+                    elseif type(objective.text) == "string" then
+                        log.objectiveTexts[#log.objectiveTexts + 1] = objective.text
+                        log.objectives[questID][#log.objectives[questID] + 1] = objective.text
+                    end
                 end
             end
             local special = itemIDFromLink((A.Call(_G.GetQuestLogSpecialItemInfo, index)))
@@ -118,38 +124,85 @@ local function readContainers(list)
     return out
 end
 
-local function links()
-    local data = NS.Characters.Data("questItems")
-    data.links = type(data.links) == "table" and data.links or {}
-    return data.links
+local function serverTime()
+    return tonumber(A.Call(_G.GetServerTime)) or (type(_G.time) == "function" and tonumber(_G.time())) or 0
+end
+
+local function faction() return (A.Call(_G.UnitFactionGroup, "player")) end
+
+-- Links of the whole account: {[itemID] = {[questID] = {f = {[faction] = true}, c = {[character] = true}, t = time}}}.
+local function shared()
+    local data = db()
+    data.questItemLinks = type(data.questItemLinks) == "table" and data.questItemLinks or {}
+    return data.questItemLinks
 end
 
 local function addLink(itemID, questID)
-    local list = links()
+    local list = shared()
     list[itemID] = type(list[itemID]) == "table" and list[itemID] or {}
-    list[itemID][questID] = true
+    local link = type(list[itemID][questID]) == "table" and list[itemID][questID] or {}
+    link.f = type(link.f) == "table" and link.f or {}
+    link.c = type(link.c) == "table" and link.c or {}
+    local side, scope = faction(), A.Scope()
+    if side then link.f[side] = true end
+    if scope then link.c[scope] = true end
+    link.t = serverTime()
+    list[itemID][questID] = link
 end
 
--- Every match of an item with a quest in the log is remembered for this character, by IDs.
+-- What the character may use of the links: its own (also those stored per character before links were shared)
+-- and those of characters of its faction. {[itemID] = {[questID] = {own = bool}}}, read item by item.
+local function linkView()
+    local account, side, scope = shared(), faction(), A.Scope()
+    local old = NS.Characters.Data("questItems").links
+    old = type(old) == "table" and old or {}
+    return setmetatable({}, {__index = function(view, itemID)
+        local out
+        local function put(questID, own)
+            if type(questID) ~= "number" then return end
+            out = out or {}
+            out[questID] = {own = own or (out[questID] and out[questID].own) or false}
+        end
+        if type(old[itemID]) == "table" then
+            for questID in pairs(old[itemID]) do put(questID, true) end
+        end
+        if type(account[itemID]) == "table" then
+            for questID, link in pairs(account[itemID]) do
+                if type(link) == "table" then
+                    local own = scope ~= nil and type(link.c) == "table" and link.c[scope] == true
+                    local same = side ~= nil and type(link.f) == "table" and link.f[side] == true
+                    if own or same then put(questID, own) end
+                end
+            end
+        end
+        rawset(view, itemID, out or false)
+        return out or false
+    end})
+end
+
+-- Every match of an item with a quest in the log is remembered for the account, by IDs.
 local function learn(ctx, items)
-    local owned = {}
     for _, item in ipairs(items) do
-        owned[item.item] = true
         for _, questID in ipairs(M.Learn(item, ctx)) do addLink(item.item, questID) end
     end
-    M.PruneLinks(links(), owned)
+    M.PruneLinks(shared())
 end
 
 local function context(log)
     local data = db()
     local api = _G.C_QuestLog
     local ctx = {
-        keep = NS.Characters.Data("questItems").keep or {}, links = links(),
-        active = log.active, objectiveTexts = log.objectiveTexts, objectives = log.objectives, specialItems = log.specialItems,
+        keep = NS.Characters.Data("questItems").keep or {}, links = linkView(),
+        active = log.active, objectiveTexts = log.objectiveTexts, objectives = log.objectives,
+        objectiveItems = log.objectiveItems, specialItems = log.specialItems,
         loose = data.questItemsLoose ~= false,
     }
     ctx.isCompleted = function(questID)
         return type(api) == "table" and A.Call(api.IsQuestFlaggedCompleted, questID) == true
+    end
+    -- A quest in the log with every objective met.
+    ctx.isReady = function(questID)
+        return log.active[questID] == true and type(api) == "table" and A.Call(api.IsComplete, questID) == true
     end
     if data.questItemsAddons ~= false then
         ctx.questie = S.Questie(log.active, ctx.isCompleted)
@@ -173,10 +226,6 @@ end
 
 local ACCEPT_SECONDS = 5
 local BANK_FIELDS = {"bag", "slot", "item", "link", "icon", "name", "count", "classID", "hasUse", "tooltipQuests"}
-
-local function serverTime()
-    return tonumber(A.Call(_G.GetServerTime)) or (type(_G.time) == "function" and tonumber(_G.time())) or 0
-end
 
 -- The bank while it is open: remembered for the character, because the quest marks of its items can only be read now.
 local function readBank()
@@ -225,6 +274,7 @@ function Scan.Update()
     if db().questItemsAddons ~= false then S.StartIndex(function() if NS.QuestItems then NS.QuestItems.Schedule() end end) end
     local ctx = context(log)
     learn(ctx, items)
+    ctx.links = linkView() -- read again: this pass may have learned new links
     local safeRows, looseRows, verdicts = M.Build(items, ctx)
     local result = {safe = safeRows, loose = looseRows, verdicts = verdicts, bank = {}}
 

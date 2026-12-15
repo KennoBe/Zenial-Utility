@@ -115,8 +115,117 @@ function B.PerLine(spec, screen)
     return math.max(1, math.floor(room / step))
 end
 
+----------------------------------------------------------------------
+-- ZENIAL UI: while it runs, the bars are elements of its layout editor and hang on a holder there. The place stored here is the
+-- default of the element.
+----------------------------------------------------------------------
+local BOX = 4 -- icons in the box of a bar in the editor, as many as the samples
+local CORNER = {RIGHT = "BOTTOMLEFT", LEFT = "BOTTOMRIGHT", UP = "BOTTOMLEFT", DOWN = "TOPLEFT"}
+local added, hosts = {}, {}
+
+local function specOf(id)
+    for _, bar in ipairs(db().warnBars) do if bar.id == id then return bar end end
+end
+
+local function entry(id, field, row)
+    row.key = field
+    row.get = function() local bar = specOf(id); return bar and bar[field] end
+    row.set = function(value)
+        local bar = specOf(id)
+        if not bar then return end
+        bar[field] = value
+        NS.App:Changed()
+    end
+    return row
+end
+
+local function element(spec)
+    local id, step = spec.id, spec.size + GAP
+    local flat = spec.grow == "RIGHT" or spec.grow == "LEFT"
+    local w, h = flat and BOX * step or step, flat and step or BOX * step
+    -- The first icon keeps its place.
+    local x, y = spec.x or 0, spec.y
+    if spec.x and spec.grow == "LEFT" then x = x + step - w end
+    if spec.grow == "DOWN" then y = y + step - h end
+    return {
+        title = spec.name, size = {w, h}, place = {point = spec.x and "BOTTOMLEFT" or "BOTTOM", x = x, y = y},
+        apply = function(holder, shown, moved)
+            hosts[id] = {holder = holder, shown = shown, moved = moved}
+            if not B.syncing then B.Render(B.last or {}) end
+        end,
+        editor = function(open)
+            if B.editing == open then return end
+            B.editing = open
+            B.Render(B.last or {})
+        end,
+        entries = function()
+            return {
+                entry(id, "size", {label = tr("Symbolgröße", "Icon size"), kind = "number", min = 16, max = 64, step = 2}),
+                entry(id, "grow", {label = tr("Richtung", "Direction"), kind = "select", values = {{"RIGHT", tr("Nach rechts", "To the right")},
+                    {"LEFT", tr("Nach links", "To the left")}, {"UP", tr("Nach oben", "Upward")}, {"DOWN", tr("Nach unten", "Downward")}}}),
+                entry(id, "countdown", {label = tr("Restzeit", "Time left"), kind = "toggle"}),
+            }
+        end,
+    }
+end
+
+local function sync()
+    local ui = _G.ZenialUI
+    if not ui or not ui.AddElement or B.syncing then return end
+    B.syncing = true
+    local wanted = {}
+    if db().modBuffs == true then
+        for _, spec in ipairs(db().warnBars) do
+            local state = table.concat({spec.name, spec.size, spec.grow, tostring(spec.x), tostring(spec.y)}, "|")
+            wanted[spec.id] = true
+            if added[spec.id] ~= state then
+                added[spec.id] = state
+                ui.AddElement("utility_" .. spec.id, element(spec))
+            end
+        end
+    end
+    for id in pairs(added) do
+        if not wanted[id] then
+            added[id], hosts[id] = nil, nil
+            ui.RemoveElement("utility_" .. id)
+        end
+    end
+    B.syncing = false
+end
+
+-- Opens the editor of ZENIAL UI for a bar; false when ZENIAL UI does not place it.
+function B.OpenEditor(id)
+    return hosts[id] ~= nil and _G.ZenialUI.EditElement("utility_" .. id) == true
+end
+
+function B.ResetPlaces()
+    local ids = {}
+    for id in pairs(hosts) do ids[#ids + 1] = id end
+    for _, id in ipairs(ids) do _G.ZenialUI.ResetElement("utility_" .. id) end
+end
+
+-- Where the bar starts, for the wrapping at the screen edge: the stored place, or the one of the holder.
+local function origin(spec)
+    local host = hosts[spec.id]
+    if not host or (not spec.x and not host.moved) then return spec end
+    local holder = host.holder
+    local ratio = holder:GetEffectiveScale() / UIParent:GetEffectiveScale()
+    local left, right, bottom, top = holder:GetLeft(), holder:GetRight(), holder:GetBottom(), holder:GetTop()
+    if not (left and right and bottom and top) then return spec end
+    return {size = spec.size, grow = spec.grow, x = spec.grow == "LEFT" and right * ratio - spec.size or left * ratio,
+        y = spec.grow == "DOWN" and top * ratio - spec.size or bottom * ratio}
+end
+
 local function place(frame, spec)
     frame:ClearAllPoints()
+    local host = hosts[spec.id]
+    if host then
+        -- A bar that was never moved stays centred, as on its own.
+        local corner = CORNER[spec.grow] or "BOTTOMLEFT"
+        if not spec.x and not host.moved then corner = spec.grow == "DOWN" and "TOP" or "BOTTOM" end
+        frame:SetPoint(corner, host.holder, corner, 0, 0)
+        return
+    end
     if spec.x then frame:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", spec.x, spec.y)
     else frame:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, spec.y) end
 end
@@ -139,7 +248,7 @@ end
 
 local function layout(frame, spec, items)
     local screen = {width = UIParent:GetWidth(), height = UIParent:GetHeight()}
-    local perLine = B.PerLine(spec, screen)
+    local perLine = B.PerLine(origin(spec), screen)
     local step = spec.size + GAP
     local now = tonumber(A.Call(GetTime)) or 0
     local columns, rows = 0, 0
@@ -179,7 +288,9 @@ function B.Render(items)
     local data = db()
     local used = {}
     B.last = items
-    local on = data.modBuffs == true or B.preview or B.moving
+    sync()
+    local preview = B.preview or B.editing
+    local on = data.modBuffs == true or preview or B.moving
     if on then
         local byBar = {}
         for _, item in ipairs(items or {}) do
@@ -188,7 +299,7 @@ function B.Render(items)
         end
         for _, spec in ipairs(data.warnBars) do
             used[spec.id] = true
-            local list = B.preview and sampleItems(spec) or byBar[spec.id] or {}
+            local list = preview and sampleItems(spec) or byBar[spec.id] or {}
             local frame = barFrame(spec.id)
             place(frame, spec)
             layout(frame, spec, list)
@@ -197,7 +308,8 @@ function B.Render(items)
             frame.label:SetText(spec.name)
             frame.label:SetShown(B.moving or B.preview)
             if B.moving then T.Panel(frame, "inset") elseif frame.SetBackdrop then frame:SetBackdrop(nil) end
-            frame:SetShown(#list > 0 or B.moving)
+            local host = hosts[spec.id]
+            frame:SetShown((#list > 0 or B.moving) and not (host and not host.shown))
         end
     end
     for id, frame in pairs(B.frames) do

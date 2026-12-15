@@ -710,6 +710,12 @@ local function buildBars(form, v)
         get = function() return selectedBar(v).countdown end, set = function(value) selectedBar(v).countdown = value end})
     form:Buttons({
         {text = {"Leisten verschieben", "Move bars"}, width = 180, onClick = function()
+            -- With ZENIAL UI the bars are moved in its editor; the settings may be open inside ZENIAL Community.
+            if not B.moving and B.OpenEditor(selectedBar(v).id) then
+                v:Close()
+                if _G.ZenialCommunityFrame then _G.ZenialCommunityFrame:Hide() end
+                return
+            end
             B.SetMoving(not B.moving)
             v:SetMessage(B.moving and tr("Leisten ziehen, danach erneut klicken.", "Drag the bars, then click again.") or tr("Position gespeichert.", "Position saved."))
         end},
@@ -718,6 +724,7 @@ local function buildBars(form, v)
             U.Confirm(v, tr("Alle Leisten zurücksetzen?", "Reset all bars?"), tr("Eigene Leisten werden gelöscht, Größe und Position kehren zum Standard zurück. Die Einträge bleiben eingestellt.", "Own bars are deleted, size and position return to the default. The entries keep their settings."),
                 tr("Zurücksetzen", "Reset"), function()
                     db().warnBars = L.DefaultBars()
+                    B.ResetPlaces()
                     v.barIndex = 1
                     v:Changed()
                 end, "danger")

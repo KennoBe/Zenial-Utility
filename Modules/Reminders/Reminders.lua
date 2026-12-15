@@ -150,12 +150,15 @@ end
 
 ----------------------------------------------------------------------
 -- Aura cache. Reading a secret aura throws in this client, so scans run only while auras are
--- not secret, usually out of combat. Until the next scan the last known state stands.
+-- not secret, usually out of combat. While they are locked no buff warning shows: the last known state
+-- would miss every buff cast or lost since.
 ----------------------------------------------------------------------
 local function aurasSecret()
     local api = _G.C_Secrets
     return api ~= nil and A.Call(api.ShouldAurasBeSecret) == true
 end
+
+function R.AurasLocked() return A.Combat() or aurasSecret() end
 
 local function readAura(aura)
     return aura.spellId, aura.name, aura.expirationTime, aura.duration, aura.applications, aura.icon
@@ -420,13 +423,14 @@ end
 
 function R.Evaluate()
     local out = {}
-    R.pollWeapons, R.nextWake = false, nil
+    R.pollWeapons, R.nextWake, R.locked = false, nil, false
     if not R.Enabled() then return out end
     legacyItems(out)
     if R.Suppressed() then return out end
     local now = tonumber(A.Call(GetTime)) or 0
     local active, trackingKnown = activeTracking()
     local hands = {}
+    R.locked = R.AurasLocked()
     for _, entry in ipairs(allEntries()) do
         if R.IsOn(entry) and isLearned(entry) then
             local item
@@ -436,8 +440,8 @@ function R.Evaluate()
                 if item then hands[entry.slot] = true end
             elseif entry.kind == "tracking" then
                 if trackingKnown then item = evaluateTracking(entry, active) end
-            else item = evaluateAura(entry, now) end
-            local count = entry.group and db().buffGroup and R.groupCounts[entry.key] or 0
+            elseif not R.locked then item = evaluateAura(entry, now) end
+            local count = not R.locked and entry.group and db().buffGroup and R.groupCounts[entry.key] or 0
             if not item and count > 0 then item = {state = "group"} end
             if item then
                 item.key, item.title, item.icon, item.bar = entry.key, R.Title(entry), R.Icon(entry), R.BarOf(entry)
@@ -498,6 +502,8 @@ function R.Schedule()
         if item.left then at = math.min(at or now + 1, now + 1); break end
     end
     if R.pollWeapons then at = math.min(at or now + WEAPON_POLL, now + WEAPON_POLL) end
+    -- The lock can outlast combat, and its end has no event here.
+    if R.locked and not A.Combat() then at = math.min(at or now + 1, now + 1) end
     if R.stone and not A.Combat() then at = math.min(at or R.stone.at, R.stone.at) end
     -- Range changes have no event, so a group gets a fresh count every so often.
     if #A.GroupUnits() > 0 and db().buffGroup then
@@ -528,7 +534,7 @@ local listener = A.Listener({
 
 local general = A.Listener({
     PLAYER_ENTERING_WORLD = markGroup, SPELLS_CHANGED = R.Invalidate, PLAYER_DEAD = R.Invalidate, PLAYER_ALIVE = R.Invalidate, PLAYER_UNGHOST = R.Invalidate,
-    PLAYER_REGEN_ENABLED = markGroup, PLAYER_MOUNT_DISPLAY_CHANGED = R.Invalidate, PLAYER_UPDATE_RESTING = R.Invalidate, MINIMAP_UPDATE_TRACKING = R.Invalidate,
+    PLAYER_REGEN_DISABLED = R.Invalidate, PLAYER_REGEN_ENABLED = markGroup, PLAYER_MOUNT_DISPLAY_CHANGED = R.Invalidate, PLAYER_UPDATE_RESTING = R.Invalidate, MINIMAP_UPDATE_TRACKING = R.Invalidate,
     PLAYER_EQUIPMENT_CHANGED = R.Invalidate, UNIT_ENTERED_VEHICLE = R.Invalidate, UNIT_EXITED_VEHICLE = R.Invalidate, PLAYER_CONTROL_LOST = R.Invalidate, PLAYER_CONTROL_GAINED = R.Invalidate,
 })
 

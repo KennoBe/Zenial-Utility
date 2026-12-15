@@ -780,8 +780,8 @@ U.AddPage({id = "buffs", group = GROUP_SETTINGS, title = {"Warnleisten", "Warnin
     keywords = "buff buffs reminder erinnerung verbrauchsmaterial consumables flask fläschchen",
     resetExtra = function(data) data.warnBars = L.DefaultBars(); data.reminders = {}; NS.Reminders.ForgetUsed() end,
     nodes = {
-        section("system", {"Warnleisten", "Warning bars"}, {"Erscheinen nur, wenn etwas fehlt, bald ausläuft oder ein höherer Rang erlernt ist. Im Kampf sperrt das Spiel Buffdaten; bis Kampfende bleibt der letzte Stand stehen.",
-            "Appear only when something is missing, about to end or a higher rank is learned. In combat the game locks buff data; the last state stays until combat ends."}),
+        section("system", {"Warnleisten", "Warning bars"}, {"Erscheinen nur, wenn etwas fehlt, bald ausläuft oder ein höherer Rang erlernt ist. Im Kampf sperrt das Spiel Buffdaten; fehlende Buffs erscheinen erst danach wieder.",
+            "Appear only when something is missing, about to end or a higher rank is learned. In combat the game locks buff data; missing buffs show again afterwards."}),
         toggle("modBuffs", {"Warnleisten anzeigen", "Show warning bars"}, nil, {keywords = "buff warnung warning"}),
         toggle("buffGroup", {"Gruppenbuffs zählen", "Count group buffs"}, {"Zeigt Mitglieder in Reichweite ohne deine Buffs. Die Reichweite ist grob.", "Shows members in range without your buffs. The range is rough."}, {parent = "modBuffs", keywords = "gruppe group party raid"}),
         toggle("buffMounted", {"Auch beritten warnen", "Also warn while mounted"}, nil, {parent = "modBuffs", keywords = "reittier mount"}),

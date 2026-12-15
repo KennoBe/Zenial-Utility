@@ -3,6 +3,7 @@ local R = {auras = {byID = {}, byName = {}}, groupCounts = {}, items = {}}
 NS.Reminders = R
 local A, L, tr, D = NS.Adapter, NS.Logic, NS.Text, NS.BuffData
 
+local POISONS = 2842 -- the rogue's Poisons skill: marks the poison entries of the buff data
 local DEBOUNCE, GROUP_INTERVAL, GROUP_REFRESH, WEAPON_POLL, MAX_AURAS, CHARGE_WARN = .2, 3, 10, 5, 40, 1
 
 local function db() return NS.App.db end
@@ -42,10 +43,18 @@ function R.Icon(entry)
     return (spell and A.SpellIcon(spell)) or D.icons.tracking
 end
 
+-- What this character has used once; the switch on the settings page always decides first.
+local function used() return NS.Characters.Data("consumables") end
+
 function R.IsOn(entry)
     local row = db().reminders[entry.key]
     if row and row.on ~= nil then return row.on end
-    return entry.def == true
+    return entry.def == true or used()[entry.key] == true
+end
+
+function R.ForgetUsed()
+    local list = used()
+    for key in pairs(list) do list[key] = nil end
 end
 
 function R.SetOn(key, value)
@@ -199,18 +208,89 @@ local function findAura(entry)
     return nil
 end
 
+-- Another of a kind that allows only one at a time (flasks).
+local function otherActive(entry)
+    for _, other in ipairs(D.consumables) do
+        if other ~= entry and other.one == entry.one and findAura(other) then return true end
+    end
+    return false
+end
+
 ----------------------------------------------------------------------
 -- Other sources
 ----------------------------------------------------------------------
 local function weaponState(slot)
     if slot == "main" then
-        if not A.Call(GetInventoryItemID, "player", 16) then return nil end
+        local item = A.Call(GetInventoryItemID, "player", 16)
+        if not item then return nil end
+        -- A fishing pole is nothing to poison or oil.
+        local class, subclass = select(6, A.Call(_G.C_Item and _G.C_Item.GetItemInfoInstant, item))
+        if class == 2 and subclass == 20 then return nil end
         return A.WeaponEnchant(16)
     end
     -- Weapon enchants only exist on a real off-hand weapon, not on a shield or book.
     local paper = _G.C_PaperDollInfo
     if not paper or A.Call(paper.OffhandHasWeapon) ~= true then return nil end
     return A.WeaponEnchant(17)
+end
+R.WeaponState = weaponState
+
+----------------------------------------------------------------------
+-- Used once: a consumable that is active on the player, or a stone or oil put on a weapon, switches its entry on.
+----------------------------------------------------------------------
+local STONE_WAIT, FRESH = 1, 5
+local stones = {}
+for _, spell in ipairs(D.weaponItems) do stones[spell] = true end
+
+local function learn(key)
+    local list = used()
+    if list[key] then return end
+    list[key] = true
+    NS.SettingsUI.Refresh()
+end
+
+local function learnAuras()
+    for _, entry in ipairs(D.consumables) do
+        if entry.kind ~= "weapon" and findAura(entry) then
+            if entry.one then
+                -- The flask used last is the one to ask for.
+                for _, other in ipairs(D.consumables) do
+                    if other ~= entry and other.one == entry.one then used()[other.key] = nil end
+                end
+            end
+            learn(entry.key)
+        end
+    end
+end
+
+local function expiry(slot, now)
+    local has, left = weaponState(slot)
+    return has and now + left or nil
+end
+
+-- Which hand got it: the one whose enchant is new or lasts longer than before the cast.
+local function stoneStarted(_, _, spell)
+    if not A.Public(spell) or not stones[spell] then return end
+    local now = tonumber(A.Call(GetTime)) or 0
+    R.stoneBefore = {main = expiry("main", now), off = expiry("off", now)}
+end
+
+local function stoneUsed(_, _, spell)
+    if not A.Public(spell) or not stones[spell] then return end
+    R.stone = {at = (tonumber(A.Call(GetTime)) or 0) + STONE_WAIT, before = R.stoneBefore or {}}
+    R.stoneBefore = nil
+    R.Invalidate()
+end
+
+local function learnStone()
+    local now = tonumber(A.Call(GetTime)) or 0
+    if not R.stone or now < R.stone.at then return end
+    local before = R.stone.before
+    R.stone = nil
+    for _, slot in ipairs({"main", "off"}) do
+        local at = expiry(slot, now)
+        if at and (not before[slot] or at > before[slot] + FRESH) then learn("weapon_" .. slot) end
+    end
 end
 
 local function activeTracking()
@@ -279,6 +359,7 @@ local function evaluateAura(entry, now)
     local warnRow = db().reminders[entry.key]
     local override = warnRow and warnRow.warn
     if not row then
+        if entry.one and otherActive(entry) then return nil end
         return {state = "missing"}
     end
     local left = row.expires > 0 and row.expires - now or nil
@@ -301,6 +382,8 @@ local function evaluateWeapon(entry, now)
     local has, left = weaponState(entry.slot)
     if has == nil then return nil end
     R.pollWeapons = true
+    -- A poison entry asks for any poison, and only while a usable one is in the bags.
+    if entry.learn and entry.learn[1] == POISONS and not NS.Helpers.CarriesPoison() then return nil end
     if not has then return {state = "missing"} end
     local warnRow = db().reminders[entry.key]
     local warn = warnRow and warnRow.warn or 180
@@ -343,10 +426,14 @@ function R.Evaluate()
     if R.Suppressed() then return out end
     local now = tonumber(A.Call(GetTime)) or 0
     local active, trackingKnown = activeTracking()
+    local hands = {}
     for _, entry in ipairs(allEntries()) do
         if R.IsOn(entry) and isLearned(entry) then
             local item
-            if entry.kind == "weapon" then item = evaluateWeapon(entry, now)
+            if entry.kind == "weapon" then
+                -- One icon per hand: the poison or imbue of the class comes before the stone.
+                item = not hands[entry.slot] and evaluateWeapon(entry, now) or nil
+                if item then hands[entry.slot] = true end
             elseif entry.kind == "tracking" then
                 if trackingKnown then item = evaluateTracking(entry, active) end
             else item = evaluateAura(entry, now) end
@@ -380,7 +467,8 @@ function R.Update()
         return
     end
     if not A.Combat() then
-        R.ScanPlayer()
+        if R.ScanPlayer() then learnAuras() end
+        learnStone()
         if R.groupDirty then R.groupDirty = false; R.RefreshGroup(); R.groupAt = A.Call(GetTime) end
     end
     R.items = R.Evaluate()
@@ -410,6 +498,7 @@ function R.Schedule()
         if item.left then at = math.min(at or now + 1, now + 1); break end
     end
     if R.pollWeapons then at = math.min(at or now + WEAPON_POLL, now + WEAPON_POLL) end
+    if R.stone and not A.Combat() then at = math.min(at or R.stone.at, R.stone.at) end
     -- Range changes have no event, so a group gets a fresh count every so often.
     if #A.GroupUnits() > 0 and db().buffGroup then
         local due = (tonumber(R.groupAt) or now) + GROUP_REFRESH
@@ -434,7 +523,8 @@ end
 
 local listener = A.Listener({
     UNIT_AURA = function() if not A.Combat() then R.Invalidate() end end,
-}, {UNIT_AURA = "player"})
+    UNIT_SPELLCAST_START = stoneStarted, UNIT_SPELLCAST_SUCCEEDED = stoneUsed,
+}, {UNIT_AURA = "player", UNIT_SPELLCAST_START = "player", UNIT_SPELLCAST_SUCCEEDED = "player"})
 
 local general = A.Listener({
     PLAYER_ENTERING_WORLD = markGroup, SPELLS_CHANGED = R.Invalidate, PLAYER_DEAD = R.Invalidate, PLAYER_ALIVE = R.Invalidate, PLAYER_UNGHOST = R.Invalidate,

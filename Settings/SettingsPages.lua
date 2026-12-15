@@ -611,7 +611,7 @@ U.AddPage({id = "interface", group = GROUP_SETTINGS, title = {"Interface & Meldu
         slider("bagSlots", {"Warnen ab freien Plätzen", "Warn at free slots"}, 1, 20, 1, {parent = "warnBags"}),
         toggle("warnAmmo", {"Wenig Munition", "Low ammo"}, {"Zählt alle passende Munition in den Taschen.", "Counts all matching ammo in your bags."}, {keywords = "munition ammo pfeile arrows kugeln bullets jäger hunter"}),
         slider("ammoThreshold", {"Warnen ab Schuss", "Warn at rounds"}, 10, 5000, 10, {parent = "warnAmmo"}),
-        toggle("warnPoison", {"Abgelaufenes Waffengift (Schurken)", "Expired weapon poison (Rogues)"}, nil, {keywords = "gift poison schurke rogue"}),
+        toggle("warnPoison", {"Fehlendes Waffengift (Schurken)", "Missing weapon poison (Rogues)"}, {"Warnt je Hand, sobald ein Gift abläuft, und im Kampf oder in Instanzen, wenn du ein Gift dabeihast.", "Warns per hand when a poison runs out, and in combat or instances while you carry one."}, {keywords = "gift poison schurke rogue"}),
         toggle("warnReagents", {"Reagenzien gehen aus", "Reagents running out"}, {"Nur für Reagenzien, die du tatsächlich dabei hattest.", "Only for reagents you actually carried."}, {keywords = "reagenzien reagents"}),
         toggle("warnSound", {"Warnton dazu abspielen", "Play a warning sound with it"}, nil, {parent = anyWarning, keywords = "sound ton audio"}),
 
@@ -738,6 +738,9 @@ local function buildEntries(form, v)
         if group ~= lastGroup then
             lastGroup = group
             form:Note({anchor = "group:" .. group, text = group})
+            if not classSet[entry] and not generalSet[entry] then
+                form:Note({anchor = "consumablesUsed", text = tr("Schaltet sich nach dem ersten Benutzen von selbst ein.", "Switches itself on after the first use.")})
+            end
         end
         form:Toggle({anchor = "entry:" .. entry.key, label = R.Title(entry), enabled = barsOn,
             get = function() return R.IsOn(entry) == true end, set = function(value) R.SetOn(entry.key, value) end})
@@ -761,7 +764,7 @@ end
 U.AddPage({id = "buffs", group = GROUP_SETTINGS, title = {"Warnleisten", "Warning bars"}, icon = "bell",
     desc = {"Symbole für fehlende oder auslaufende Buffs, Gifte und Verbrauchsmaterial.", "Icons for missing or expiring buffs, poisons and consumables."},
     keywords = "buff buffs reminder erinnerung verbrauchsmaterial consumables flask fläschchen",
-    resetExtra = function(data) data.warnBars = L.DefaultBars(); data.reminders = {} end,
+    resetExtra = function(data) data.warnBars = L.DefaultBars(); data.reminders = {}; NS.Reminders.ForgetUsed() end,
     nodes = {
         section("system", {"Warnleisten", "Warning bars"}, {"Erscheinen nur, wenn etwas fehlt, bald ausläuft oder ein höherer Rang erlernt ist. Im Kampf sperrt das Spiel Buffdaten; bis Kampfende bleibt der letzte Stand stehen.",
             "Appear only when something is missing, about to end or a higher rank is learned. In combat the game locks buff data; the last state stays until combat ends."}),

@@ -69,7 +69,7 @@ function S.Initialize(fresh)
         toggle(form, "warnDurability", "Niedrige Haltbarkeit", "Low durability")
         toggle(form, "warnBags", "Fast volle Taschen", "Nearly full bags")
         toggle(form, "warnAmmo", "Wenig Munition", "Low ammo")
-        toggle(form, "warnPoison", "Abgelaufenes Waffengift", "Expired weapon poison")
+        toggle(form, "warnPoison", "Fehlendes Waffengift", "Missing weapon poison")
         toggle(form, "warnReagents", "Reagenzien gehen aus", "Reagents running out")
     end)
     page("Extras", "Extras",

@@ -309,15 +309,68 @@ function H.CheckAmmo()
     crossing("ammo", count <= db().ammoThreshold, string.format(tr("Nur noch %d Schuss Munition.", "Only %d rounds of ammo left."), count))
 end
 
--- Only warns about a poison that was on the weapon before, so nobody without poisons is nagged.
-function H.CheckPoison()
+-- Any poison in the bags this character can use right now.
+function H.CarriesPoison()
+    local api = _G.C_Item
+    if not api then return false end
+    for _, item in ipairs(NS.ReagentData.finishedPoisons) do
+        if A.ItemCount(item) > 0 and (A.Call(api.IsUsableItem, item)) == true then return true end
+    end
+    return false
+end
+
+-- A dungeon, raid, battleground or arena.
+local function inInstance()
+    local inside, kind = A.Call(IsInInstance)
+    return inside == true and kind ~= "none"
+end
+
+-- Each weapon hand on its own, whatever the poison: it warns when one runs out, and in combat or inside an instance when a hand has
+-- none while a usable poison is in the bags. A hand is named once per fight or instance and not again within two minutes.
+local POISON_HANDS = {{"main", "Waffenhand", "main hand"}, {"off", "Schildhand", "off hand"}}
+local POISON_GAP, POISON_CONFIRM = 120, .5
+function H.CheckPoison(confirmed)
     if not warning("warnPoison") or A.PlayerClass() ~= "ROGUE" then H.states.poison = nil; return end
-    local main, off = A.WeaponEnchant(16), A.WeaponEnchant(17)
-    -- Unreadable says nothing: the last known state stands.
-    if main == nil and off == nil then return end
-    local active = main == true or off == true
-    if H.states.poisonActive and not active then alert(tr("Dein Waffengift ist abgelaufen.", "Your weapon poison has worn off.")) end
-    H.states.poisonActive = active
+    if A.Call(UnitIsDeadOrGhost, "player") == true then return end
+    local state = H.states.poison or {on = {}, told = {}}
+    H.states.poison = state
+    local now = tonumber(A.Call(GetTime)) or 0
+    local urgent = A.Combat() or H.fighting == true or inInstance()
+    if urgent and not state.urgent then
+        for hand, at in pairs(state.told) do if now - at >= POISON_GAP then state.told[hand] = nil end end
+    end
+    state.urgent = urgent
+    local bare, carried = {}, nil
+    for _, hand in ipairs(POISON_HANDS) do
+        local key = hand[1]
+        -- Unreadable, an empty hand or no weapon in it says nothing: the last known state stands.
+        local has = NS.Reminders.WeaponState(key)
+        if has then
+            state.on[key], state.told[key] = true, nil
+        elseif has == false then
+            local due = state.on[key] == true
+            if not due and urgent and not state.told[key] then
+                if carried == nil then carried = H.CarriesPoison() end
+                due = carried
+            end
+            if due then bare[#bare + 1] = hand end
+        end
+    end
+    if #bare == 0 then H.poisonAgain = nil; return end
+    -- Putting on another poison clears the hand for a moment, so a second look decides.
+    if not confirmed then H.poisonAgain = POISON_CONFIRM; NS.App:WakeTick(); return end
+    local names = {}
+    for _, hand in ipairs(bare) do
+        state.on[hand[1]], state.told[hand[1]] = false, now
+        names[#names + 1] = tr(hand[2], hand[3])
+    end
+    alert(string.format(tr("Kein Gift auf: %s.", "No poison on: %s."), table.concat(names, ", ")))
+end
+
+-- The lockdown only starts after this event, so the fight is noted here.
+function H.CombatChanged(on)
+    H.fighting = on
+    H.CheckPoison()
 end
 
 -- Warns only when a stack you actually carried runs low, because Forever may not need every reagent.
@@ -509,6 +562,10 @@ end
 function H.Tick(dt)
     H.SellStep(dt); H.ShotStep(dt)
     if H.PollsPoison() then
+        if H.poisonAgain then
+            H.poisonAgain = H.poisonAgain - dt
+            if H.poisonAgain <= 0 then H.poisonAgain = nil; H.CheckPoison(true) end
+        end
         H.slow = (H.slow or 0) + dt
         if H.slow >= 5 then H.slow = 0; H.CheckPoison() end
     end

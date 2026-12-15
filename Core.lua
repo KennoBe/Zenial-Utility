@@ -94,10 +94,12 @@ driver:SetScript("OnEvent", function(_, event, ...)
     if event == "PLAYER_ENTERING_WORLD" then
         H.CheckAll()
     elseif event == "PLAYER_REGEN_ENABLED" then
+        H.CombatChanged(false)
         MT.CombatEnded()
         NS.Profiles.CombatEnded()
         NS.SettingsUI.Refresh()
     elseif event == "PLAYER_REGEN_DISABLED" then
+        H.CombatChanged(true)
         NS.SettingsUI.Refresh()
     elseif event == "CVAR_UPDATE" or event == "UPDATE_MACROS" then
         NS.SettingsUI.Refresh()

@@ -64,9 +64,17 @@ M.Inputs = {
     NAME_SET_DEFAULT = {"Ausrüstungsset ohne Shift", "Equipment set without Shift"},
     NAME_SET_SHIFT = {"Ausrüstungsset mit Shift", "Equipment set with Shift"},
 }
-local TEXT = {pull = {"Pull in Kürze – bitte bereit machen.", "Pull incoming, please get ready."}}
+local TEXT = {pull = {"Pull in Kürze – bitte bereit machen.", "Pull incoming, please get ready."}, thrown = {"Wurfwaffe", "Thrown"}, bows = {"Bogen", "Bows"}, guns = {"Schusswaffen", "Guns"}, crossbows = {"Armbrüste", "Crossbows"}}
+-- [equipped:…] wants the weapon type in the language of the client; the pairs above only stand in for a missing answer.
+local WEAPON_SUBCLASS = {bows = 2, guns = 3, thrown = 16, crossbows = 18}
 
 local function pick(pair) return tr(pair[1], pair[2]) end
+local function fixedText(key)
+    local subclass = WEAPON_SUBCLASS[key]
+    local name = subclass and A.Call(_G.C_Item and _G.C_Item.GetItemSubClassInfo, 2, subclass)
+    if type(name) == "string" and name ~= "" then return name end
+    return TEXT[key] and pick(TEXT[key]) or ""
+end
 function M.CategoryName(key) return M.Categories[key] and pick(M.Categories[key]) or key end
 function M.ClassName(key) return M.Classes[key] and pick(M.Classes[key]) or key end
 function M.InputName(key) return M.Inputs[key] and pick(M.Inputs[key]) or key end
@@ -122,7 +130,7 @@ function M.Expand(entry, inputs)
         if not name then failure = failure or {kind = "spell", value = tonumber(id)} end
         return name or ""
     end)
-    body = body:gsub("{t:(%w+)}", function(key) return TEXT[key] and pick(TEXT[key]) or "" end)
+    body = body:gsub("{t:(%w+)}", fixedText)
     body = body:gsub("{p:([%w_]+)}", function(key)
         local value = inputs[key]
         value = type(value) == "string" and value:match("^%s*(.-)%s*$") or ""
@@ -138,7 +146,7 @@ end
 function M.Preview(entry, inputs)
     inputs = inputs or {}
     local body = entry.body:gsub("{s:(%d+)}", function(id) return A.SpellName(tonumber(id)) or ("spell:" .. id) end)
-    body = body:gsub("{t:(%w+)}", function(key) return TEXT[key] and pick(TEXT[key]) or "" end)
+    body = body:gsub("{t:(%w+)}", fixedText)
     body = body:gsub("{p:([%w_]+)}", function(key)
         local value = type(inputs[key]) == "string" and inputs[key]:match("^%s*(.-)%s*$") or ""
         return value ~= "" and value or ("<" .. M.InputName(key) .. ">")

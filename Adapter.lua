@@ -167,6 +167,21 @@ end
 -- deprecation wrapper on this client, so it is the fallback.
 local function readEnchant(info) return info.remainingTimeMs end
 
+-- The list of one weapon slot: has a temporary enchant, seconds left of the longest one. nil when an entry is protected.
+local function longestEnchant(list)
+    local permanent = _G.Enum and _G.Enum.ItemEnchantType and _G.Enum.ItemEnchantType.Permanent or 1
+    local has, left = false, 0
+    for _, entry in pairs(list.hasEnchant ~= nil and {list} or list) do
+        if not A.Public(entry) or not A.Public(entry.hasEnchant) or not A.Public(entry.enchantType) then return nil end
+        if entry.hasEnchant and entry.enchantType ~= permanent then
+            -- An unreadable time still means "there is one": it must not count as expiring.
+            local ms = A.Public(entry.timeLeft) and tonumber(entry.timeLeft) or math.huge
+            has, left = true, math.max(left, ms / 1000)
+        end
+    end
+    return has, left
+end
+
 function A.WeaponEnchant(slot)
     local paper = _G.C_PaperDollInfo
     if paper and type(paper.GetTemporaryEnchantmentInfo) == "function" then
@@ -176,6 +191,14 @@ function A.WeaponEnchant(slot)
         local read, ms = pcall(readEnchant, info)
         if not read or not A.Public(ms) then return nil end
         return true, (tonumber(ms) or 0) / 1000
+    end
+    local items = _G.C_Item
+    if items and type(items.GetWeaponEnchantInfo) == "function" then
+        local ok, list = pcall(items.GetWeaponEnchantInfo, slot == 17 and 1 or 0) -- Enum.WeaponSlot: main hand 0, off hand 1
+        if not ok or not A.Public(list) or type(list) ~= "table" then return nil end
+        local read, has, left = pcall(longestEnchant, list)
+        if not read then return nil end
+        return has, left
     end
     if type(_G.GetWeaponEnchantInfo) ~= "function" then return nil end
     local main, mainLeft, _, _, off, offLeft = A.Call(_G.GetWeaponEnchantInfo)

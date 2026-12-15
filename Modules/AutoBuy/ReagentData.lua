@@ -57,6 +57,7 @@ NS.ReagentData = {
             {item = 10922, finished = true}, {item = 10921, finished = true}, {item = 10920, finished = true}, {item = 10918, finished = true},
         },
     },
-    -- Finished poisons: enough of them in the bags stops the ingredient purchase.
-    finishedPoisons = {6947, 6949, 6950, 8926, 8927, 8928, 2892, 2893, 8984, 8985, 20844, 3775, 3776, 5237, 6951, 9186, 10918, 10920, 10921, 10922},
+    -- Finished poisons: enough of them in the bags stops the ingredient purchase; a usable one lets the poison warning speak.
+    finishedPoisons = {6947, 6949, 6950, 8926, 8927, 8928, 2892, 2893, 8984, 8985, 20844, 3775, 3776, 5237, 6951, 9186, 10918, 10920, 10921, 10922,
+        226374, 234444, 217345, 217346, 217347},
 }

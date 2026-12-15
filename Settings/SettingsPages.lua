@@ -742,12 +742,13 @@ local function buildEntries(form, v)
                 form:Note({anchor = "consumablesUsed", text = tr("Schaltet sich nach dem ersten Benutzen von selbst ein.", "Switches itself on after the first use.")})
             end
         end
-        form:Toggle({anchor = "entry:" .. entry.key, label = R.Title(entry), enabled = barsOn,
+        local shown = entry.more and function() return R.IsOn(entry) or db().reminders[entry.key] ~= nil end or nil
+        form:Toggle({anchor = "entry:" .. entry.key, visible = shown, label = R.Title(entry), enabled = barsOn,
             get = function() return R.IsOn(entry) == true end, set = function(value) R.SetOn(entry.key, value) end})
-        form:Select({anchor = "entryBar:" .. entry.key, label = {"Auf welcher Leiste", "On which bar"}, options = barOptions, translate = false, enabled = barsOn,
+        form:Select({anchor = "entryBar:" .. entry.key, visible = shown, label = {"Auf welcher Leiste", "On which bar"}, options = barOptions, translate = false, enabled = barsOn,
             get = function() return R.BarOf(entry) end, set = function(id) R.SetBar(entry.key, id) end})
         if entry.kind ~= "tracking" then
-            form:Input({anchor = "entryWarn:" .. entry.key, label = {"Vorwarnzeit in Sekunden", "Warning time in seconds"}, width = 62, numeric = true, enabled = barsOn,
+            form:Input({anchor = "entryWarn:" .. entry.key, visible = shown, label = {"Vorwarnzeit in Sekunden", "Warning time in seconds"}, width = 62, numeric = true, enabled = barsOn,
                 desc = {"Leer: je nach Dauer 10 s, 3 min oder 5 min vorher.", "Empty: depending on duration 10 s, 3 min or 5 min before."},
                 get = function()
                     local saved = db().reminders[entry.key]

@@ -288,6 +288,12 @@ U.AddPage({id = "comfort", group = GROUP_SETTINGS, title = {"Spielkomfort", "Eve
         toggle("screenshotBoss", {"Beim Bosskill", "On boss kill"}, nil, {keywords = "boss raid dungeon"}),
 
         section("rolls", {"Würfeln", "Rolls"}, nil, "roll würfel /roll"),
+        toggle("masterLoot", {"Fenster für Plündermeister", "Master looter window"}, {"Öffnet sich beim Plündern: Gegenstand ansagen, /roll (MS) und /roll 99 (OS) sammeln, vergeben.",
+            "Opens while looting: announce the item, collect /roll (MS) and /roll 99 (OS), award it."}, {keywords = "plündermeister master loot looter ms os raid"}),
+        buttons({
+            {text = {"Fenster zeigen", "Show window"}, width = 190, action = function() NS.MasterLootWindow.Show() end},
+            {text = {"+1 zurücksetzen", "Reset +1"}, width = 150, action = function() NS.MasterLoot.ResetWins() end},
+        }, {indent = true}),
         toggle("rollTracker", {"Würfelfenster für /roll", "Roll window for /roll"}, {"Sammelt eigene Würfe und die der Gruppe. Bedarf und Gier zählen nicht. Nach 2 Minuten Pause beginnt eine neue Runde.",
             "Collects your rolls and your group's. Need and Greed do not count. A new round starts after a 2 minute pause."}, {keywords = "roll würfeln dice"}),
         custom("rollList", buildRolls),

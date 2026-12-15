@@ -3,7 +3,7 @@
 ## Notes: Macro browser, hidden graphics settings, map reveal, layout library and small everyday helpers for WoW Forever
 ## Notes-deDE: Makro-Browser, versteckte Grafikeinstellungen, Karte aufdecken, Layout-Bibliothek und kleine Alltagshelfer für WoW Forever
 ## Author: ZENIAL
-## Version: 1.8.1-alpha.3
+## Version: 1.8.1-alpha.4
 ## SavedVariables: ZenialUtilityDB, ZenialMinimapDB, ZenialUtilityLog
 ## OptionalDeps: Questie, QuestieDB, RXPGuides, Bagnon, Baganator, ZenialUI
 ## IconTexture: Interface\AddOns\ZenialUtility\Media\Icon.tga
@@ -48,6 +48,9 @@ Modules\Layouts\LayoutPresets.lua
 Modules\Layouts\Layouts.lua
 Modules\Reminders\WarnBars.lua
 Modules\RollWindow.lua
+Modules\MasterLoot\Model.lua
+Modules\MasterLoot\MasterLoot.lua
+Modules\MasterLoot\Window.lua
 Modules\LootRoll\Native.lua
 Modules\LootRoll\LootRoll.lua
 Modules\LootRoll\Cards.lua

@@ -505,6 +505,8 @@ end
 function H.SystemMessage(message)
     -- During an encounter lockdown the line is a protected value and cannot be read.
     if not extra("rollTracker") or type(message) ~= "string" or not A.Public(message) then return end
+    -- A round of the master looter's window collects its rolls there.
+    if NS.MasterLoot.Owns() then return end
     H.rollPattern = H.rollPattern or L.RollPattern(_G.RANDOM_ROLL_RESULT)
     local row = L.ParseRoll(message, H.rollPattern)
     if not row then return end

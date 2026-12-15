@@ -33,6 +33,7 @@ L.Defaults = {
     screenshotBoss = false,
     tooltipIDs = false,
     rollTracker = true,
+    masterLoot = true, -- window for the master looter; opens only while the player is the master looter
     -- Everything below came with 0.2.0. Anything that shows new things on screen or acts
     -- for the player starts off, so an update changes nothing until it is switched on.
     questDifficulty = "all", -- all | nogray | nogreen
@@ -172,7 +173,7 @@ L.Masters = {
     modComfort = {vendorJunk = false, vendorRepair = false, vendorGuildRepair = false, questAccept = false,
         questTurnIn = false, questRewardValue = false, questZoneTrack = false},
     modWarnings = {warnDurability = false, warnBags = false, warnAmmo = false, warnPoison = false, warnReagents = false},
-    modExtras = {screenshotLevel = false, screenshotBoss = false, tooltipIDs = false, rollTracker = false},
+    modExtras = {screenshotLevel = false, screenshotBoss = false, tooltipIDs = false, rollTracker = false, masterLoot = false},
     modInventory = {bagMove = false, xpText = false, xpPercent = false, mailAlts = false, destroyGray = false, questItems = false},
     modTooltip = {ttUnit = false, ttGathering = false, ttItemLevel = false, ttAnchor = "default", ttHealthBar = "default"},
     modQoL = {fastLoot = false, lootConfirmSolo = false, lootGreed = false, lootFeed = false, lootRoll = false, skipGossip = false,
